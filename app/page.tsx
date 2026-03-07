@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { collection, query, where, getDocs, deleteDoc, doc } from 'firebase/firestore';
 import { db } from './lib/firebase';
 import { useFirestoreCollection } from './hooks/useFirestore';
@@ -15,6 +15,7 @@ export default function PitchChart() {
   // New game form
   const [showNewGame, setShowNewGame] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [sessionRestored, setSessionRestored] = useState(false);
   const [newOpponent, setNewOpponent] = useState('');
   const [newDate, setNewDate] = useState(() => new Date().toISOString().split('T')[0]);
 
@@ -30,12 +31,27 @@ export default function PitchChart() {
     orderDirection: 'desc',
   });
 
-  const { data: pitches, add, remove } = useFirestoreCollection<Pitch>('pitches', {
+  const { data: pitches, loading: pitchesLoading, add, remove } = useFirestoreCollection<Pitch>('pitches', {
     whereField: 'sessionId',
     whereValue: activeSessionId ?? '',
     orderByField: 'timestamp',
     orderDirection: 'asc',
   });
+
+  // When session changes, mark as not yet restored
+  useEffect(() => {
+    setSessionRestored(false);
+  }, [activeSessionId]);
+
+  // Once pitches load for a resumed game, restore inning to last recorded
+  useEffect(() => {
+    if (!sessionRestored && !pitchesLoading && activeSessionId !== null) {
+      setSessionRestored(true);
+      if (pitches.length > 0) {
+        setInning(pitches[pitches.length - 1].inning);
+      }
+    }
+  }, [sessionRestored, pitchesLoading, activeSessionId, pitches]);
 
   const currentPitcherPitches = useMemo(
     () => pitches.filter(p => p.pitcher === pitcher),
@@ -208,7 +224,7 @@ export default function PitchChart() {
                     ) : (
                       <div className="flex items-center">
                         <button
-                          onClick={() => { setActiveSessionId(session.id); setInning(1); resetForm(); }}
+                          onClick={() => setActiveSessionId(session.id)}
                           className="flex-1 text-left px-3 py-2.5"
                         >
                           <div className="font-medium text-gray-900">
