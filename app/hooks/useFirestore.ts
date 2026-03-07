@@ -69,6 +69,9 @@ export function useFirestoreCollection<T extends { id: string }>(
 
   const add = async (item: Omit<T, 'id'>) => {
     if (!db) return null;
+    // Optimistic update — show immediately, snapshot will confirm
+    const tempId = `__temp_${Date.now()}`;
+    setData(prev => [...prev, { ...item, id: tempId } as T]);
     const docRef = await addDoc(collection(db, collectionName), {
       ...item,
       createdAt: Timestamp.now(),

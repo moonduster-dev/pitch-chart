@@ -1,6 +1,9 @@
 export type Pitcher = 'Ashley' | 'Autumn';
 
-export type PitchType = 'fastball-in' | 'fastball-out' | 'changeup-in' | 'changeup-out';
+export type PitchType =
+  | 'fastball-in' | 'fastball-out'
+  | 'changeup-in' | 'changeup-out'
+  | 'rise' | 'drop' | 'curve';
 
 export type PitchResult = 'none' | 'bunt' | 'grounder' | 'flyball' | 'strikeout';
 
@@ -29,6 +32,9 @@ export const PITCH_TYPES: { value: PitchType; label: string }[] = [
   { value: 'fastball-out', label: 'Fastball Out' },
   { value: 'changeup-in', label: 'Changeup In' },
   { value: 'changeup-out', label: 'Changeup Out' },
+  { value: 'rise', label: 'Rise' },
+  { value: 'drop', label: 'Drop' },
+  { value: 'curve', label: 'Curve' },
 ];
 
 export const PITCHERS: Pitcher[] = ['Ashley', 'Autumn'];

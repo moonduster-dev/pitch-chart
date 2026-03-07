@@ -2,14 +2,18 @@
 
 import { useState, useMemo } from 'react';
 import { useFirestoreCollection } from './hooks/useFirestore';
-import { Pitch, Pitcher, PitchType, PitchResult, PITCH_TYPES, PITCHERS, RESULTS } from './lib/types';
+import { Pitch, Session, Pitcher, PitchType, PitchResult, PITCH_TYPES, PITCHERS, RESULTS } from './lib/types';
 import Link from 'next/link';
-import { v4 as uuidv4 } from 'uuid';
 
 export default function PitchChart() {
-  const [sessionId] = useState(() => uuidv4());
+  const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [pitcher, setPitcher] = useState<Pitcher>('Ashley');
   const [inning, setInning] = useState(1);
+
+  // New session form
+  const [showNewSession, setShowNewSession] = useState(false);
+  const [newOpponent, setNewOpponent] = useState('');
+  const [newDate, setNewDate] = useState(() => new Date().toISOString().split('T')[0]);
 
   // Current pitch being recorded
   const [selectedPitchType, setSelectedPitchType] = useState<PitchType | null>(null);
@@ -18,22 +22,26 @@ export default function PitchChart() {
   const [result, setResult] = useState<PitchResult>('none');
   const [isOut, setIsOut] = useState<boolean | null>(null);
 
+  const { data: sessions, add: addSession } = useFirestoreCollection<Session>('sessions', {
+    orderByField: 'createdAt',
+    orderDirection: 'desc',
+  });
+
   const { data: pitches, add, remove } = useFirestoreCollection<Pitch>('pitches', {
     whereField: 'sessionId',
-    whereValue: sessionId,
+    whereValue: activeSessionId ?? '',
     orderByField: 'timestamp',
     orderDirection: 'asc',
   });
 
-  // Filter pitches for current pitcher
-  const currentPitcherPitches = useMemo(() => {
-    return pitches.filter(p => p.pitcher === pitcher);
-  }, [pitches, pitcher]);
-
-  // Get pitches for current inning
-  const currentInningPitches = useMemo(() => {
-    return currentPitcherPitches.filter(p => p.inning === inning);
-  }, [currentPitcherPitches, inning]);
+  const currentPitcherPitches = useMemo(
+    () => pitches.filter(p => p.pitcher === pitcher),
+    [pitches, pitcher]
+  );
+  const currentInningPitches = useMemo(
+    () => currentPitcherPitches.filter(p => p.inning === inning),
+    [currentPitcherPitches, inning]
+  );
 
   const resetForm = () => {
     setSelectedPitchType(null);
@@ -43,14 +51,16 @@ export default function PitchChart() {
     setIsOut(null);
   };
 
-  const canRecord = selectedPitchType && correctPitch !== null && ballOrStrike !== null &&
+  const canRecord =
+    selectedPitchType !== null &&
+    correctPitch !== null &&
+    ballOrStrike !== null &&
     (result === 'none' || isOut !== null);
 
   const handleRecordPitch = async () => {
-    if (!canRecord) return;
-
+    if (!canRecord || !activeSessionId) return;
     await add({
-      sessionId,
+      sessionId: activeSessionId,
       pitcher,
       inning,
       pitchType: selectedPitchType!,
@@ -60,7 +70,6 @@ export default function PitchChart() {
       isOut: result === 'none' ? false : isOut!,
       timestamp: new Date(),
     } as Omit<Pitch, 'id'>);
-
     resetForm();
   };
 
@@ -71,7 +80,18 @@ export default function PitchChart() {
     }
   };
 
-  // Calculate session stats
+  const handleCreateSession = async () => {
+    const id = await addSession({
+      date: newDate,
+      opponent: newOpponent.trim() || undefined,
+    } as Omit<Session, 'id'>);
+    if (id) {
+      setActiveSessionId(id);
+      setShowNewSession(false);
+      setNewOpponent('');
+    }
+  };
+
   const sessionStats = useMemo(() => {
     const stats = {
       totalPitches: currentPitcherPitches.length,
@@ -87,18 +107,113 @@ export default function PitchChart() {
     };
   }, [currentPitcherPitches]);
 
+  const activeSession = sessions.find(s => s.id === activeSessionId);
+
+  // ── Session Picker ────────────────────────────────────────────────────────
+  if (!activeSessionId) {
+    return (
+      <div className="min-h-screen bg-gray-100 p-4">
+        <div className="max-w-2xl mx-auto">
+          <div className="flex items-center justify-between mb-6">
+            <h1 className="text-2xl font-bold text-gray-900">Pitch Chart</h1>
+            <Link href="/metrics" className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700">
+              View Metrics
+            </Link>
+          </div>
+
+          {showNewSession ? (
+            <div className="bg-white rounded-lg shadow p-4 mb-4">
+              <h2 className="text-lg font-semibold text-gray-900 mb-4">New Session</h2>
+              <div className="mb-4">
+                <label className="text-xs text-gray-500 mb-1 block">Date</label>
+                <input
+                  type="date"
+                  value={newDate}
+                  onChange={e => setNewDate(e.target.value)}
+                  className="w-full border border-gray-300 rounded-lg px-3 py-2 text-gray-900"
+                />
+              </div>
+              <div className="mb-4">
+                <label className="text-xs text-gray-500 mb-1 block">Opponent (optional)</label>
+                <input
+                  type="text"
+                  value={newOpponent}
+                  onChange={e => setNewOpponent(e.target.value)}
+                  placeholder="e.g. Tigers"
+                  className="w-full border border-gray-300 rounded-lg px-3 py-2 text-gray-900"
+                />
+              </div>
+              <div className="flex gap-2">
+                <button
+                  onClick={handleCreateSession}
+                  className="flex-1 py-3 bg-blue-600 text-white rounded-lg font-medium hover:bg-blue-700"
+                >
+                  Start Session
+                </button>
+                <button
+                  onClick={() => setShowNewSession(false)}
+                  className="px-4 py-3 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button
+              onClick={() => setShowNewSession(true)}
+              className="w-full py-4 bg-blue-600 text-white rounded-lg font-bold text-lg mb-4 hover:bg-blue-700"
+            >
+              + New Session
+            </button>
+          )}
+
+          {sessions.length > 0 && (
+            <div className="bg-white rounded-lg shadow p-4">
+              <h2 className="text-sm font-medium text-gray-700 mb-3">Recent Sessions</h2>
+              <div className="space-y-2">
+                {sessions.map(session => (
+                  <button
+                    key={session.id}
+                    onClick={() => setActiveSessionId(session.id)}
+                    className="w-full text-left px-4 py-3 rounded-lg bg-gray-50 hover:bg-gray-100 transition-colors"
+                  >
+                    <div className="font-medium text-gray-900">
+                      {session.opponent ? `vs ${session.opponent}` : 'Practice'}
+                    </div>
+                    <div className="text-sm text-gray-500">{session.date}</div>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  // ── Charting Screen ───────────────────────────────────────────────────────
   return (
     <div className="min-h-screen bg-gray-100 p-4">
       <div className="max-w-2xl mx-auto">
         {/* Header */}
         <div className="flex items-center justify-between mb-6">
-          <h1 className="text-2xl font-bold text-gray-900">Pitch Chart</h1>
-          <Link
-            href="/metrics"
-            className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
-          >
-            View Metrics
-          </Link>
+          <div>
+            <h1 className="text-2xl font-bold text-gray-900">Pitch Chart</h1>
+            <p className="text-sm text-gray-500">
+              {activeSession?.opponent ? `vs ${activeSession.opponent}` : 'Practice'} · {activeSession?.date}
+            </p>
+          </div>
+          <div className="flex gap-2">
+            <button
+              onClick={() => setActiveSessionId(null)}
+              className="px-3 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 text-sm"
+            >
+              Sessions
+            </button>
+            <Link href="/metrics" className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700">
+              Metrics
+            </Link>
+          </div>
         </div>
 
         {/* Pitcher Selection */}
