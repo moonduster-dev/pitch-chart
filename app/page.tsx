@@ -358,6 +358,8 @@ export default function PitchChart() {
                   onClick={() => {
                     setResult(r.value);
                     if (r.value === 'none') setIsOut(null);
+                    else if (r.value === 'strikeout') setIsOut(true);
+                    else setIsOut(null);
                   }}
                   className={`py-2 px-2 rounded-lg text-xs font-medium transition-colors ${
                     result === r.value
@@ -371,8 +373,8 @@ export default function PitchChart() {
             </div>
           </div>
 
-          {/* Out? */}
-          {result !== 'none' && (
+          {/* Out? (not needed for strikeout — always an out) */}
+          {(result === 'bunt' || result === 'grounder' || result === 'flyball') && (
             <div className="mb-2">
               <label className="text-xs text-gray-500 mb-1 block">Out?</label>
               <div className="flex gap-1.5">
