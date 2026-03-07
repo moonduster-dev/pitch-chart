@@ -36,6 +36,9 @@ export function useFirestoreCollection<T extends { id: string }>(
       return;
     }
 
+    setData([]);
+    setLoading(true);
+
     const constraints: QueryConstraint[] = [];
 
     if (options.whereField && options.whereValue) {

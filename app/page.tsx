@@ -101,6 +101,9 @@ export default function PitchChart() {
       setActiveSessionId(id);
       setShowNewGame(false);
       setNewOpponent('');
+      setPitcher('Ashley');
+      setInning(1);
+      resetForm();
     }
   };
 
@@ -205,7 +208,7 @@ export default function PitchChart() {
                     ) : (
                       <div className="flex items-center">
                         <button
-                          onClick={() => setActiveSessionId(session.id)}
+                          onClick={() => { setActiveSessionId(session.id); setInning(1); resetForm(); }}
                           className="flex-1 text-left px-3 py-2.5"
                         >
                           <div className="font-medium text-gray-900">

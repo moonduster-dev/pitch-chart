@@ -131,9 +131,14 @@ export default function MetricsPage() {
   const statsByGame = useMemo(() => {
     return sessions.map(session => {
       const sessionPitches = filteredPitches.filter(p => p.sessionId === session.id);
+      const pitchTypeStats = {} as Record<PitchType, PitchStats>;
+      PITCH_TYPES.forEach(pt => {
+        pitchTypeStats[pt.value] = calculateStats(sessionPitches.filter(p => p.pitchType === pt.value));
+      });
       return {
         session,
         stats: calculateStats(sessionPitches),
+        pitchTypeStats,
         perPitcher: PITCHERS.map(p => ({
           pitcher: p,
           stats: calculateStats(sessionPitches.filter(pitch => pitch.pitcher === p)),
@@ -235,7 +240,7 @@ export default function MetricsPage() {
               <div className="bg-white rounded-lg shadow p-8 text-center">
                 <p className="text-gray-500">No game data available.</p>
               </div>
-            ) : statsByGame.map(({ session, stats, perPitcher }) => (
+            ) : statsByGame.map(({ session, stats, pitchTypeStats, perPitcher }) => (
               <div key={session.id} className="bg-white rounded-lg shadow p-4">
                 <h2 className="text-base font-semibold text-gray-900 mb-3">
                   {session.opponent ? `vs ${session.opponent}` : 'Practice'} · {session.date}
@@ -261,7 +266,7 @@ export default function MetricsPage() {
                 </div>
                 {/* Per pitcher breakdown */}
                 {selectedPitcher === 'all' && (
-                  <div className="overflow-x-auto">
+                  <div className="overflow-x-auto mb-4">
                     <table className="w-full text-sm">
                       <thead>
                         <tr className="border-b">
@@ -286,6 +291,50 @@ export default function MetricsPage() {
                     </table>
                   </div>
                 )}
+
+                {/* Stats by Pitch Type */}
+                <h3 className="text-sm font-medium text-gray-700 mb-2">By Pitch Type</h3>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b">
+                        <th className="text-left py-1.5 px-2">Pitch</th>
+                        <th className="text-center py-1.5 px-2">Count</th>
+                        <th className="text-center py-1.5 px-2">Strike %</th>
+                        <th className="text-center py-1.5 px-2">Correct %</th>
+                        <th className="text-center py-1.5 px-2">Contact</th>
+                        <th className="text-center py-1.5 px-2">Out %</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {PITCH_TYPES.filter(pt => pitchTypeStats[pt.value].total > 0).map(pt => {
+                        const ps = pitchTypeStats[pt.value];
+                        return (
+                          <tr key={pt.value} className="border-b hover:bg-gray-50">
+                            <td className="py-1.5 px-2 font-medium">{pt.label}</td>
+                            <td className="text-center py-1.5 px-2">{ps.total}</td>
+                            <td className="text-center py-1.5 px-2">
+                              <span className={ps.strikeRate >= 60 ? 'text-green-600 font-medium' : ''}>
+                                {ps.strikeRate}%
+                              </span>
+                            </td>
+                            <td className="text-center py-1.5 px-2">
+                              <span className={ps.executionRate >= 80 ? 'text-blue-600 font-medium' : ''}>
+                                {ps.executionRate}%
+                              </span>
+                            </td>
+                            <td className="text-center py-1.5 px-2">{ps.contact}</td>
+                            <td className="text-center py-1.5 px-2">
+                              <span className={ps.outRate >= 70 ? 'text-purple-600 font-medium' : ''}>
+                                {ps.outRate > 0 ? `${ps.outRate}%` : '—'}
+                              </span>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             ))}
           </div>
