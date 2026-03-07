@@ -23,6 +23,7 @@ export default function MetricsPage() {
   const [sessions, setSessions] = useState<Session[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedPitcher, setSelectedPitcher] = useState<Pitcher | 'all'>('all');
+  const [view, setView] = useState<'season' | 'by-game'>('season');
 
   useEffect(() => {
     const fetchData = async () => {
@@ -127,6 +128,20 @@ export default function MetricsPage() {
     }));
   }, [pitches]);
 
+  const statsByGame = useMemo(() => {
+    return sessions.map(session => {
+      const sessionPitches = filteredPitches.filter(p => p.sessionId === session.id);
+      return {
+        session,
+        stats: calculateStats(sessionPitches),
+        perPitcher: PITCHERS.map(p => ({
+          pitcher: p,
+          stats: calculateStats(sessionPitches.filter(pitch => pitch.pitcher === p)),
+        })),
+      };
+    }).filter(g => g.stats.total > 0);
+  }, [sessions, filteredPitches]);
+
   if (loading) {
     return (
       <div className="min-h-screen bg-gray-100 p-4 flex items-center justify-center">
@@ -159,39 +174,120 @@ export default function MetricsPage() {
           </div>
         </div>
 
-        {/* Pitcher Filter */}
+        {/* Filters + View Toggle */}
         <div className="bg-white rounded-lg shadow p-4 mb-6">
-          <h2 className="text-sm font-medium text-gray-700 mb-2">Filter by Pitcher</h2>
-          <div className="flex gap-2">
-            <button
-              onClick={() => setSelectedPitcher('all')}
-              className={`px-4 py-2 rounded-lg font-medium transition-colors ${
-                selectedPitcher === 'all'
-                  ? 'bg-blue-600 text-white'
-                  : 'bg-gray-200 text-gray-700 hover:bg-gray-300'
-              }`}
-            >
-              All
-            </button>
-            {PITCHERS.map((p) => (
-              <button
-                key={p}
-                onClick={() => setSelectedPitcher(p)}
-                className={`px-4 py-2 rounded-lg font-medium transition-colors ${
-                  selectedPitcher === p
-                    ? 'bg-blue-600 text-white'
-                    : 'bg-gray-200 text-gray-700 hover:bg-gray-300'
-                }`}
-              >
-                {p}
-              </button>
-            ))}
+          <div className="flex flex-wrap gap-4 items-end">
+            <div>
+              <h2 className="text-sm font-medium text-gray-700 mb-2">Pitcher</h2>
+              <div className="flex gap-2">
+                <button
+                  onClick={() => setSelectedPitcher('all')}
+                  className={`px-4 py-2 rounded-lg font-medium transition-colors ${
+                    selectedPitcher === 'all' ? 'bg-blue-600 text-white' : 'bg-gray-200 text-gray-700 hover:bg-gray-300'
+                  }`}
+                >
+                  All
+                </button>
+                {PITCHERS.map((p) => (
+                  <button
+                    key={p}
+                    onClick={() => setSelectedPitcher(p)}
+                    className={`px-4 py-2 rounded-lg font-medium transition-colors ${
+                      selectedPitcher === p ? 'bg-blue-600 text-white' : 'bg-gray-200 text-gray-700 hover:bg-gray-300'
+                    }`}
+                  >
+                    {p}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div>
+              <h2 className="text-sm font-medium text-gray-700 mb-2">View</h2>
+              <div className="flex gap-2">
+                <button
+                  onClick={() => setView('season')}
+                  className={`px-4 py-2 rounded-lg font-medium transition-colors ${
+                    view === 'season' ? 'bg-gray-800 text-white' : 'bg-gray-200 text-gray-700 hover:bg-gray-300'
+                  }`}
+                >
+                  Season
+                </button>
+                <button
+                  onClick={() => setView('by-game')}
+                  className={`px-4 py-2 rounded-lg font-medium transition-colors ${
+                    view === 'by-game' ? 'bg-gray-800 text-white' : 'bg-gray-200 text-gray-700 hover:bg-gray-300'
+                  }`}
+                >
+                  By Game
+                </button>
+              </div>
+            </div>
           </div>
         </div>
 
         {filteredPitches.length === 0 ? (
           <div className="bg-white rounded-lg shadow p-8 text-center">
             <p className="text-gray-500">No pitch data recorded yet.</p>
+          </div>
+        ) : view === 'by-game' ? (
+          <div className="space-y-4">
+            {statsByGame.length === 0 ? (
+              <div className="bg-white rounded-lg shadow p-8 text-center">
+                <p className="text-gray-500">No game data available.</p>
+              </div>
+            ) : statsByGame.map(({ session, stats, perPitcher }) => (
+              <div key={session.id} className="bg-white rounded-lg shadow p-4">
+                <h2 className="text-base font-semibold text-gray-900 mb-3">
+                  {session.opponent ? `vs ${session.opponent}` : 'Practice'} · {session.date}
+                </h2>
+                {/* Game overall */}
+                <div className="grid grid-cols-4 gap-3 text-center mb-4">
+                  <div className="bg-gray-50 rounded-lg p-2">
+                    <div className="text-xl font-bold text-gray-900">{stats.total}</div>
+                    <div className="text-xs text-gray-500">Pitches</div>
+                  </div>
+                  <div className="bg-green-50 rounded-lg p-2">
+                    <div className="text-xl font-bold text-green-600">{stats.strikeRate}%</div>
+                    <div className="text-xs text-gray-500">Strikes</div>
+                  </div>
+                  <div className="bg-blue-50 rounded-lg p-2">
+                    <div className="text-xl font-bold text-blue-600">{stats.executionRate}%</div>
+                    <div className="text-xs text-gray-500">Correct</div>
+                  </div>
+                  <div className="bg-purple-50 rounded-lg p-2">
+                    <div className="text-xl font-bold text-purple-600">{stats.outRate}%</div>
+                    <div className="text-xs text-gray-500">Out% (contact)</div>
+                  </div>
+                </div>
+                {/* Per pitcher breakdown */}
+                {selectedPitcher === 'all' && (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm">
+                      <thead>
+                        <tr className="border-b">
+                          <th className="text-left py-1.5 px-2">Pitcher</th>
+                          <th className="text-center py-1.5 px-2">Pitches</th>
+                          <th className="text-center py-1.5 px-2">Strike %</th>
+                          <th className="text-center py-1.5 px-2">Correct %</th>
+                          <th className="text-center py-1.5 px-2">Outs</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {perPitcher.filter(p => p.stats.total > 0).map(({ pitcher, stats: ps }) => (
+                          <tr key={pitcher} className="border-b hover:bg-gray-50">
+                            <td className="py-1.5 px-2 font-medium">{pitcher}</td>
+                            <td className="text-center py-1.5 px-2">{ps.total}</td>
+                            <td className="text-center py-1.5 px-2">{ps.strikeRate}%</td>
+                            <td className="text-center py-1.5 px-2">{ps.executionRate}%</td>
+                            <td className="text-center py-1.5 px-2">{ps.outs}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            ))}
           </div>
         ) : (
           <>

@@ -1,6 +1,8 @@
 'use client';
 
 import { useState, useMemo } from 'react';
+import { collection, query, where, getDocs, deleteDoc, doc } from 'firebase/firestore';
+import { db } from './lib/firebase';
 import { useFirestoreCollection } from './hooks/useFirestore';
 import { Pitch, Session, Pitcher, PitchType, PitchResult, PITCH_TYPES, PITCHERS, RESULTS } from './lib/types';
 import Link from 'next/link';
@@ -12,6 +14,7 @@ export default function PitchChart() {
 
   // New game form
   const [showNewGame, setShowNewGame] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [newOpponent, setNewOpponent] = useState('');
   const [newDate, setNewDate] = useState(() => new Date().toISOString().split('T')[0]);
 
@@ -22,7 +25,7 @@ export default function PitchChart() {
   const [result, setResult] = useState<PitchResult>('none');
   const [isOut, setIsOut] = useState<boolean | null>(null);
 
-  const { data: sessions, add: addSession } = useFirestoreCollection<Session>('sessions', {
+  const { data: sessions, add: addSession, remove: removeSession } = useFirestoreCollection<Session>('sessions', {
     orderByField: 'createdAt',
     orderDirection: 'desc',
   });
@@ -78,6 +81,15 @@ export default function PitchChart() {
       const lastPitch = currentPitcherPitches[currentPitcherPitches.length - 1];
       await remove(lastPitch.id);
     }
+  };
+
+  const handleDeleteGame = async (sessionId: string) => {
+    if (!db) return;
+    const firestore = db;
+    const snap = await getDocs(query(collection(firestore, 'pitches'), where('sessionId', '==', sessionId)));
+    await Promise.all(snap.docs.map(d => deleteDoc(doc(firestore, 'pitches', d.id))));
+    await removeSession(sessionId);
+    setConfirmDeleteId(null);
   };
 
   const handleCreateGame = async () => {
@@ -171,16 +183,46 @@ export default function PitchChart() {
               <h2 className="text-sm font-medium text-gray-700 mb-2">Recent Games</h2>
               <div className="space-y-2">
                 {sessions.map(session => (
-                  <button
-                    key={session.id}
-                    onClick={() => setActiveSessionId(session.id)}
-                    className="w-full text-left px-3 py-2.5 rounded-lg bg-gray-50 hover:bg-gray-100 transition-colors"
-                  >
-                    <div className="font-medium text-gray-900">
-                      {session.opponent ? `vs ${session.opponent}` : 'Practice'}
-                    </div>
-                    <div className="text-sm text-gray-500">{session.date}</div>
-                  </button>
+                  <div key={session.id} className="rounded-lg bg-gray-50">
+                    {confirmDeleteId === session.id ? (
+                      <div className="px-3 py-2.5 flex items-center justify-between">
+                        <span className="text-sm text-gray-700">Delete this game and all its pitches?</span>
+                        <div className="flex gap-2 ml-3 shrink-0">
+                          <button
+                            onClick={() => handleDeleteGame(session.id)}
+                            className="px-3 py-1 bg-red-600 text-white rounded-lg text-sm font-medium hover:bg-red-700"
+                          >
+                            Delete
+                          </button>
+                          <button
+                            onClick={() => setConfirmDeleteId(null)}
+                            className="px-3 py-1 bg-gray-200 text-gray-700 rounded-lg text-sm hover:bg-gray-300"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="flex items-center">
+                        <button
+                          onClick={() => setActiveSessionId(session.id)}
+                          className="flex-1 text-left px-3 py-2.5"
+                        >
+                          <div className="font-medium text-gray-900">
+                            {session.opponent ? `vs ${session.opponent}` : 'Practice'}
+                          </div>
+                          <div className="text-sm text-gray-500">{session.date}</div>
+                        </button>
+                        <button
+                          onClick={() => setConfirmDeleteId(session.id)}
+                          className="px-3 py-2.5 text-gray-400 hover:text-red-500 transition-colors"
+                          aria-label="Delete game"
+                        >
+                          ✕
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 ))}
               </div>
             </div>
