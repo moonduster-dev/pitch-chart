@@ -3,7 +3,7 @@
 import { useState, useMemo } from 'react';
 import { collection, query, getDocs, orderBy } from 'firebase/firestore';
 import { db } from '../lib/firebase';
-import { Pitch, Pitcher, PitchType, PITCH_TYPES, PITCHERS } from '../lib/types';
+import { Pitch, Session, Pitcher, PitchType, PITCH_TYPES, PITCHERS, RESULTS } from '../lib/types';
 import Link from 'next/link';
 import { useEffect } from 'react';
 
@@ -20,28 +20,57 @@ interface PitchStats {
 
 export default function MetricsPage() {
   const [pitches, setPitches] = useState<Pitch[]>([]);
+  const [sessions, setSessions] = useState<Session[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedPitcher, setSelectedPitcher] = useState<Pitcher | 'all'>('all');
 
   useEffect(() => {
-    const fetchPitches = async () => {
+    const fetchData = async () => {
       if (!db) {
         setLoading(false);
         return;
       }
 
-      const q = query(collection(db, 'pitches'), orderBy('timestamp', 'desc'));
-      const snapshot = await getDocs(q);
-      const data = snapshot.docs.map(doc => ({
-        id: doc.id,
-        ...doc.data(),
-      })) as Pitch[];
-      setPitches(data);
+      const [pitchSnap, sessionSnap] = await Promise.all([
+        getDocs(query(collection(db, 'pitches'), orderBy('timestamp', 'desc'))),
+        getDocs(query(collection(db, 'sessions'), orderBy('createdAt', 'desc'))),
+      ]);
+
+      setPitches(pitchSnap.docs.map(doc => ({ id: doc.id, ...doc.data() })) as Pitch[]);
+      setSessions(sessionSnap.docs.map(doc => ({ id: doc.id, ...doc.data() })) as Session[]);
       setLoading(false);
     };
 
-    fetchPitches();
+    fetchData();
   }, []);
+
+  const handleExportCSV = () => {
+    const sessionMap = new Map(sessions.map(s => [s.id, s]));
+    const headers = ['Date', 'Opponent', 'Pitcher', 'Inning', 'Pitch Type', 'Correct', 'Ball/Strike', 'Result', 'Out'];
+    const rows = filteredPitches.map(pitch => {
+      const session = sessionMap.get(pitch.sessionId);
+      return [
+        session?.date ?? '',
+        session?.opponent ?? 'Practice',
+        pitch.pitcher,
+        pitch.inning,
+        PITCH_TYPES.find(pt => pt.value === pitch.pitchType)?.label ?? pitch.pitchType,
+        pitch.correctPitch ? 'Yes' : 'No',
+        pitch.ballOrStrike,
+        RESULTS.find(r => r.value === pitch.result)?.label ?? pitch.result,
+        pitch.isOut ? 'Yes' : 'No',
+      ];
+    });
+
+    const csv = [headers, ...rows].map(row => row.join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `pitch-chart-${new Date().toISOString().split('T')[0]}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   const filteredPitches = useMemo(() => {
     if (selectedPitcher === 'all') return pitches;
@@ -112,12 +141,22 @@ export default function MetricsPage() {
         {/* Header */}
         <div className="flex items-center justify-between mb-6">
           <h1 className="text-2xl font-bold text-gray-900">Pitch Metrics</h1>
-          <Link
-            href="/"
-            className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
-          >
-            Back to Chart
-          </Link>
+          <div className="flex gap-2">
+            {filteredPitches.length > 0 && (
+              <button
+                onClick={handleExportCSV}
+                className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700"
+              >
+                Export CSV
+              </button>
+            )}
+            <Link
+              href="/"
+              className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
+            >
+              Back to Chart
+            </Link>
+          </div>
         </div>
 
         {/* Pitcher Filter */}
