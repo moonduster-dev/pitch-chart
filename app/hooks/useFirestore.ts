@@ -1,0 +1,85 @@
+'use client';
+
+import { useState, useEffect } from 'react';
+import {
+  collection,
+  query,
+  orderBy,
+  onSnapshot,
+  addDoc,
+  deleteDoc,
+  doc,
+  where,
+  Timestamp,
+  QueryConstraint,
+} from 'firebase/firestore';
+import { db } from '../lib/firebase';
+
+interface UseFirestoreOptions {
+  orderByField?: string;
+  orderDirection?: 'asc' | 'desc';
+  whereField?: string;
+  whereValue?: string;
+}
+
+export function useFirestoreCollection<T extends { id: string }>(
+  collectionName: string,
+  options: UseFirestoreOptions = {}
+) {
+  const [data, setData] = useState<T[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<Error | null>(null);
+
+  useEffect(() => {
+    if (!db) {
+      setLoading(false);
+      return;
+    }
+
+    const constraints: QueryConstraint[] = [];
+
+    if (options.whereField && options.whereValue) {
+      constraints.push(where(options.whereField, '==', options.whereValue));
+    }
+
+    if (options.orderByField) {
+      constraints.push(orderBy(options.orderByField, options.orderDirection || 'asc'));
+    }
+
+    const q = query(collection(db, collectionName), ...constraints);
+
+    const unsubscribe = onSnapshot(
+      q,
+      (snapshot) => {
+        const items = snapshot.docs.map((doc) => ({
+          id: doc.id,
+          ...doc.data(),
+        })) as T[];
+        setData(items);
+        setLoading(false);
+      },
+      (err) => {
+        setError(err);
+        setLoading(false);
+      }
+    );
+
+    return () => unsubscribe();
+  }, [collectionName, options.orderByField, options.orderDirection, options.whereField, options.whereValue]);
+
+  const add = async (item: Omit<T, 'id'>) => {
+    if (!db) return null;
+    const docRef = await addDoc(collection(db, collectionName), {
+      ...item,
+      createdAt: Timestamp.now(),
+    });
+    return docRef.id;
+  };
+
+  const remove = async (id: string) => {
+    if (!db) return;
+    await deleteDoc(doc(db, collectionName, id));
+  };
+
+  return { data, loading, error, add, remove };
+}
