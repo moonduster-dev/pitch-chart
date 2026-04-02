@@ -2,12 +2,49 @@
 
 import { useState, useMemo, useEffect } from 'react';
 import { collection, query, where, getDocs, deleteDoc, doc } from 'firebase/firestore';
-import { db } from './lib/firebase';
+import { signInWithEmailAndPassword, signOut, onAuthStateChanged } from 'firebase/auth';
+import { db, auth } from './lib/firebase';
 import { useFirestoreCollection } from './hooks/useFirestore';
 import { Pitch, Session, Pitcher, PitchType, PitchResult, PITCH_TYPES, PITCHERS, RESULTS } from './lib/types';
 import Link from 'next/link';
 
 export default function PitchChart() {
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [showLogin, setShowLogin] = useState(false);
+  const [loginEmail, setLoginEmail] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
+  const [loginError, setLoginError] = useState('');
+  const [loginLoading, setLoginLoading] = useState(false);
+
+  useEffect(() => {
+    if (!auth) return;
+    const unsubscribe = onAuthStateChanged(auth, (user) => {
+      setIsAuthenticated(!!user);
+    });
+    return () => unsubscribe();
+  }, []);
+
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!auth) return;
+    setLoginLoading(true);
+    setLoginError('');
+    try {
+      await signInWithEmailAndPassword(auth, loginEmail, loginPassword);
+      setShowLogin(false);
+      setLoginEmail('');
+      setLoginPassword('');
+    } catch {
+      setLoginError('Incorrect email or password');
+    } finally {
+      setLoginLoading(false);
+    }
+  };
+
+  const handleLogout = () => {
+    if (auth) signOut(auth);
+  };
+
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [pitcher, setPitcher] = useState<Pitcher>('Ashley');
   const [inning, setInning] = useState(1);
@@ -146,10 +183,72 @@ export default function PitchChart() {
         <div className="max-w-2xl mx-auto">
           <div className="flex items-center justify-between mb-4">
             <h1 className="text-2xl font-bold text-gray-900">Pitch Chart</h1>
-            <Link href="/metrics" className="px-3 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm">
-              View Metrics
-            </Link>
+            <div className="flex items-center gap-2">
+              <Link href="/metrics" className="px-3 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm">
+                View Metrics
+              </Link>
+              {isAuthenticated ? (
+                <button onClick={handleLogout} className="px-3 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 text-sm">
+                  Logout
+                </button>
+              ) : (
+                <button onClick={() => setShowLogin(true)} className="px-3 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 text-sm">
+                  Login
+                </button>
+              )}
+            </div>
           </div>
+
+          {/* Login Modal */}
+          {showLogin && (
+            <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+              <div className="bg-white rounded-lg shadow-xl w-full max-w-sm">
+                <div className="p-4 border-b border-gray-200">
+                  <h3 className="text-lg font-semibold text-gray-900">Login to Edit</h3>
+                </div>
+                <form onSubmit={handleLogin} className="p-4 space-y-4">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Email</label>
+                    <input
+                      type="email"
+                      value={loginEmail}
+                      onChange={(e) => { setLoginEmail(e.target.value); setLoginError(''); }}
+                      placeholder="Enter email"
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-gray-800"
+                      autoFocus
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Password</label>
+                    <input
+                      type="password"
+                      value={loginPassword}
+                      onChange={(e) => { setLoginPassword(e.target.value); setLoginError(''); }}
+                      placeholder="Enter password"
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md text-gray-800"
+                    />
+                    {loginError && <p className="text-red-600 text-sm mt-1">{loginError}</p>}
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowLogin(false)}
+                      className="flex-1 px-4 py-2 bg-gray-100 text-gray-700 rounded-md hover:bg-gray-200 font-medium"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={loginLoading}
+                      className="flex-1 px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 font-medium disabled:opacity-50"
+                    >
+                      {loginLoading ? 'Logging in...' : 'Login'}
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          )}
 
           {showNewGame ? (
             <div className="bg-white rounded-lg shadow p-3 mb-3">
@@ -188,14 +287,14 @@ export default function PitchChart() {
                 </button>
               </div>
             </div>
-          ) : (
+          ) : isAuthenticated ? (
             <button
               onClick={() => setShowNewGame(true)}
               className="w-full py-3 bg-blue-600 text-white rounded-lg font-bold text-lg mb-3 hover:bg-blue-700"
             >
               + New Game
             </button>
-          )}
+          ) : null}
 
           {sessions.length > 0 && (
             <div className="bg-white rounded-lg shadow p-3">
@@ -232,13 +331,15 @@ export default function PitchChart() {
                           </div>
                           <div className="text-sm text-gray-500">{session.date}</div>
                         </button>
-                        <button
-                          onClick={() => setConfirmDeleteId(session.id)}
-                          className="px-3 py-2.5 text-gray-400 hover:text-red-500 transition-colors"
-                          aria-label="Delete game"
-                        >
-                          ✕
-                        </button>
+                        {isAuthenticated && (
+                          <button
+                            onClick={() => setConfirmDeleteId(session.id)}
+                            className="px-3 py-2.5 text-gray-400 hover:text-red-500 transition-colors"
+                            aria-label="Delete game"
+                          >
+                            ✕
+                          </button>
+                        )}
                       </div>
                     )}
                   </div>
@@ -463,14 +564,14 @@ export default function PitchChart() {
           <div className="flex gap-2">
             <button
               onClick={handleRecordPitch}
-              disabled={!canRecord}
+              disabled={!canRecord || !isAuthenticated}
               className={`flex-1 py-3 rounded-lg font-bold text-base transition-colors ${
-                canRecord
+                canRecord && isAuthenticated
                   ? 'bg-blue-600 text-white hover:bg-blue-700'
                   : 'bg-gray-300 text-gray-500 cursor-not-allowed'
               }`}
             >
-              Record Pitch
+              {isAuthenticated ? 'Record Pitch' : 'Login to Record'}
             </button>
             <button
               onClick={handleUndo}
