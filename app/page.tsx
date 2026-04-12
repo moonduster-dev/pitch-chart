@@ -5,7 +5,7 @@ import { collection, query, where, getDocs, deleteDoc, doc } from 'firebase/fire
 import { signInWithEmailAndPassword, signOut, onAuthStateChanged } from 'firebase/auth';
 import { db, auth } from './lib/firebase';
 import { useFirestoreCollection } from './hooks/useFirestore';
-import { Pitch, Session, Pitcher, PitchType, PitchResult, PITCH_TYPES, PITCHERS, RESULTS } from './lib/types';
+import { Pitch, Session, Pitcher, PitchType, BallStrike, PitchResult, PITCH_TYPES, PITCH_TYPE_GROUPS, PITCHERS, RESULTS, BALL_STRIKE_OPTIONS } from './lib/types';
 import Link from 'next/link';
 
 export default function PitchChart() {
@@ -59,7 +59,7 @@ export default function PitchChart() {
   // Current pitch being recorded
   const [selectedPitchType, setSelectedPitchType] = useState<PitchType | null>(null);
   const [correctPitch, setCorrectPitch] = useState<boolean | null>(null);
-  const [ballOrStrike, setBallOrStrike] = useState<'ball' | 'strike' | null>(null);
+  const [ballOrStrike, setBallOrStrike] = useState<BallStrike | null>(null);
   const [result, setResult] = useState<PitchResult>('none');
   const [isOut, setIsOut] = useState<boolean | null>(null);
 
@@ -163,7 +163,7 @@ export default function PitchChart() {
   const sessionStats = useMemo(() => {
     const stats = {
       totalPitches: currentPitcherPitches.length,
-      strikes: currentPitcherPitches.filter(p => p.ballOrStrike === 'strike').length,
+      strikes: currentPitcherPitches.filter(p => p.ballOrStrike !== 'ball').length,
       correctPitches: currentPitcherPitches.filter(p => p.correctPitch).length,
       outs: currentPitcherPitches.filter(p => p.isOut).length,
     };
@@ -447,19 +447,26 @@ export default function PitchChart() {
           {/* Pitch Type */}
           <div className="mb-2">
             <label className="text-xs text-gray-500 mb-1 block">Pitch Called</label>
-            <div className="grid grid-cols-2 gap-1.5">
-              {PITCH_TYPES.map((pt) => (
-                <button
-                  key={pt.value}
-                  onClick={() => setSelectedPitchType(pt.value)}
-                  className={`py-2 px-3 rounded-lg text-sm font-medium transition-colors ${
-                    selectedPitchType === pt.value
-                      ? 'bg-blue-600 text-white'
-                      : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                  }`}
-                >
-                  {pt.label}
-                </button>
+            <div className="space-y-1.5">
+              {PITCH_TYPE_GROUPS.map((group) => (
+                <div key={group.label}>
+                  <div className="text-xs text-gray-400 mb-0.5">{group.label}</div>
+                  <div className="flex flex-wrap gap-1">
+                    {group.pitches.map((pt) => (
+                      <button
+                        key={pt.value}
+                        onClick={() => setSelectedPitchType(pt.value)}
+                        className={`w-10 py-1.5 rounded-lg text-sm font-bold transition-colors ${
+                          selectedPitchType === pt.value
+                            ? 'bg-blue-600 text-white'
+                            : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                        }`}
+                      >
+                        {pt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               ))}
             </div>
           </div>
@@ -488,24 +495,21 @@ export default function PitchChart() {
               </div>
             </div>
             <div>
-              <label className="text-xs text-gray-500 mb-1 block">Ball or Strike?</label>
-              <div className="flex gap-1.5">
-                <button
-                  onClick={() => setBallOrStrike('strike')}
-                  className={`flex-1 py-2 rounded-lg text-sm font-medium transition-colors ${
-                    ballOrStrike === 'strike' ? 'bg-green-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                  }`}
-                >
-                  Strike
-                </button>
-                <button
-                  onClick={() => setBallOrStrike('ball')}
-                  className={`flex-1 py-2 rounded-lg text-sm font-medium transition-colors ${
-                    ballOrStrike === 'ball' ? 'bg-yellow-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                  }`}
-                >
-                  Ball
-                </button>
+              <label className="text-xs text-gray-500 mb-1 block">Outcome</label>
+              <div className="grid grid-cols-2 gap-1">
+                {BALL_STRIKE_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.value}
+                    onClick={() => setBallOrStrike(opt.value)}
+                    className={`py-2 rounded-lg text-xs font-medium transition-colors ${
+                      ballOrStrike === opt.value
+                        ? opt.value === 'ball' ? 'bg-yellow-500 text-white' : 'bg-green-600 text-white'
+                        : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
               </div>
             </div>
           </div>
@@ -602,9 +606,9 @@ export default function PitchChart() {
                       {pitch.correctPitch ? '✓' : '✗'}
                     </span>
                     <span className={`px-1.5 py-0.5 rounded ${
-                      pitch.ballOrStrike === 'strike' ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700'
+                      pitch.ballOrStrike !== 'ball' ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700'
                     }`}>
-                      {pitch.ballOrStrike}
+                      {BALL_STRIKE_OPTIONS.find(o => o.value === pitch.ballOrStrike)?.short ?? pitch.ballOrStrike}
                     </span>
                   </div>
                   <div className="flex items-center gap-1.5">

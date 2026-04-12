@@ -3,16 +3,23 @@
 import { useState, useMemo, useEffect } from 'react';
 import { collection, query, getDocs, orderBy } from 'firebase/firestore';
 import { db } from '../lib/firebase';
-import { Pitch, Session, Pitcher, PitchType, PITCH_TYPES, PITCHERS, RESULTS } from '../lib/types';
+import { Pitch, Session, Pitcher, PitchType, PITCH_TYPES, PITCH_TYPE_GROUPS, PITCHERS, RESULTS } from '../lib/types';
 import Link from 'next/link';
 
 interface PitchStats {
   total: number;
   strikes: number;
+  calledStrikes: number;
+  swingingStrikes: number;
+  fouls: number;
   correct: number;
   contact: number;
   outs: number;
   strikeRate: number;
+  calledStrikeRate: number;
+  swingingStrikeRate: number;
+  foulRate: number;
+  whiffRate: number;
   executionRate: number;
   outRate: number;
 }
@@ -36,6 +43,7 @@ function PitchTypeTable({ stats }: { stats: Record<PitchType, PitchStats> }) {
             <th className="text-left py-1.5 px-2">Pitch</th>
             <th className="text-center py-1.5 px-2">Count</th>
             <th className="text-center py-1.5 px-2">Strike %</th>
+            <th className="text-center py-1.5 px-2">Whiff %</th>
             <th className="text-center py-1.5 px-2">Correct %</th>
             <th className="text-center py-1.5 px-2">Contact</th>
             <th className="text-center py-1.5 px-2">Out %</th>
@@ -50,6 +58,9 @@ function PitchTypeTable({ stats }: { stats: Record<PitchType, PitchStats> }) {
                 <td className="text-center py-1.5 px-2">{ps.total}</td>
                 <td className="text-center py-1.5 px-2">
                   <span className={ps.strikeRate >= 60 ? 'text-green-600 font-medium' : ''}>{ps.strikeRate}%</span>
+                </td>
+                <td className="text-center py-1.5 px-2">
+                  <span className={ps.whiffRate >= 25 ? 'text-orange-600 font-medium' : ''}>{ps.whiffRate > 0 ? `${ps.whiffRate}%` : '—'}</span>
                 </td>
                 <td className="text-center py-1.5 px-2">
                   <span className={ps.executionRate >= 80 ? 'text-blue-600 font-medium' : ''}>{ps.executionRate}%</span>
@@ -90,15 +101,23 @@ export default function MetricsPage() {
 
   const calculateStats = (pitchList: Pitch[]): PitchStats => {
     const total = pitchList.length;
-    if (total === 0) return { total: 0, strikes: 0, correct: 0, contact: 0, outs: 0, strikeRate: 0, executionRate: 0, outRate: 0 };
-    const strikes = pitchList.filter(p => p.ballOrStrike === 'strike').length;
+    if (total === 0) return { total: 0, strikes: 0, calledStrikes: 0, swingingStrikes: 0, fouls: 0, correct: 0, contact: 0, outs: 0, strikeRate: 0, calledStrikeRate: 0, swingingStrikeRate: 0, foulRate: 0, whiffRate: 0, executionRate: 0, outRate: 0 };
+    const strikes = pitchList.filter(p => p.ballOrStrike !== 'ball').length;
+    const calledStrikes = pitchList.filter(p => p.ballOrStrike === 'called-strike').length;
+    const swingingStrikes = pitchList.filter(p => p.ballOrStrike === 'swinging-strike').length;
+    const fouls = pitchList.filter(p => p.ballOrStrike === 'foul').length;
     const correct = pitchList.filter(p => p.correctPitch).length;
     const contactPitches = pitchList.filter(p => p.result !== 'none' && p.result !== 'strikeout');
     const contact = contactPitches.length;
     const outs = pitchList.filter(p => p.isOut).length;
+    const totalSwings = swingingStrikes + fouls + contact;
     return {
-      total, strikes, correct, contact, outs,
+      total, strikes, calledStrikes, swingingStrikes, fouls, correct, contact, outs,
       strikeRate: Math.round((strikes / total) * 100),
+      calledStrikeRate: Math.round((calledStrikes / total) * 100),
+      swingingStrikeRate: Math.round((swingingStrikes / total) * 100),
+      foulRate: Math.round((fouls / total) * 100),
+      whiffRate: totalSwings > 0 ? Math.round((swingingStrikes / totalSwings) * 100) : 0,
       executionRate: Math.round((correct / total) * 100),
       outRate: contact > 0 ? Math.round((contactPitches.filter(p => p.isOut).length / contact) * 100) : 0,
     };
@@ -187,6 +206,17 @@ export default function MetricsPage() {
     }).filter(g => g.stats.total > 0);
   }, [sessions, filteredPitches]);
 
+  const pitchMix = useMemo(() => {
+    if (filteredPitches.length === 0) return [];
+    return PITCH_TYPE_GROUPS.map(group => {
+      const groupPitches = filteredPitches.filter(p => group.pitches.some(pt => pt.value === p.pitchType));
+      const count = groupPitches.length;
+      const pct = Math.round((count / filteredPitches.length) * 100);
+      const stats = calculateStats(groupPitches);
+      return { label: group.label, count, pct, strikeRate: stats.strikeRate, whiffRate: stats.whiffRate };
+    }).filter(g => g.count > 0);
+  }, [filteredPitches]);
+
   if (loading) {
     return (
       <div className="min-h-screen bg-gray-100 p-4 flex items-center justify-center">
@@ -257,11 +287,16 @@ export default function MetricsPage() {
                 </h2>
 
                 {/* Game overall stats */}
-                <div className="grid grid-cols-4 gap-3 text-center mb-4">
+                <div className="grid grid-cols-3 gap-3 text-center mb-2">
                   <div className="bg-gray-50 rounded-lg p-2"><div className="text-xl font-bold text-gray-900">{stats.total}</div><div className="text-xs text-gray-500">Pitches</div></div>
                   <div className="bg-green-50 rounded-lg p-2"><div className="text-xl font-bold text-green-600">{stats.strikeRate}%</div><div className="text-xs text-gray-500">Strikes</div></div>
                   <div className="bg-blue-50 rounded-lg p-2"><div className="text-xl font-bold text-blue-600">{stats.executionRate}%</div><div className="text-xs text-gray-500">Correct</div></div>
-                  <div className="bg-purple-50 rounded-lg p-2"><div className="text-xl font-bold text-purple-600">{stats.outRate}%</div><div className="text-xs text-gray-500">Out% (contact)</div></div>
+                </div>
+                <div className="grid grid-cols-4 gap-2 text-center mb-4">
+                  <div className="bg-gray-50 rounded-lg p-2"><div className="text-base font-bold text-green-700">{stats.calledStrikeRate}%</div><div className="text-xs text-gray-500">Called K</div></div>
+                  <div className="bg-gray-50 rounded-lg p-2"><div className="text-base font-bold text-orange-600">{stats.swingingStrikeRate}%</div><div className="text-xs text-gray-500">Swing K</div></div>
+                  <div className="bg-gray-50 rounded-lg p-2"><div className="text-base font-bold text-red-500">{stats.whiffRate}%</div><div className="text-xs text-gray-500">Whiff</div></div>
+                  <div className="bg-purple-50 rounded-lg p-2"><div className="text-base font-bold text-purple-600">{stats.outRate}%</div><div className="text-xs text-gray-500">Out% (contact)</div></div>
                 </div>
 
                 {/* Pitcher summary row */}
@@ -312,11 +347,36 @@ export default function MetricsPage() {
             {/* Overall Stats */}
             <div className="bg-white rounded-lg shadow p-4 mb-6">
               <h2 className="text-lg font-semibold text-gray-900 mb-4">Overall Stats</h2>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-center">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-center mb-4">
                 <div className="bg-gray-50 rounded-lg p-4"><div className="text-3xl font-bold text-gray-900">{overallStats.total}</div><div className="text-sm text-gray-500">Total Pitches</div></div>
                 <div className="bg-green-50 rounded-lg p-4"><div className="text-3xl font-bold text-green-600">{overallStats.strikeRate}%</div><div className="text-sm text-gray-500">Strike Rate</div></div>
                 <div className="bg-blue-50 rounded-lg p-4"><div className="text-3xl font-bold text-blue-600">{overallStats.executionRate}%</div><div className="text-sm text-gray-500">Execution Rate</div></div>
-                <div className="bg-purple-50 rounded-lg p-4"><div className="text-3xl font-bold text-purple-600">{overallStats.outRate}%</div><div className="text-sm text-gray-500">Out Rate (on contact)</div></div>
+                <div className="bg-purple-50 rounded-lg p-4"><div className="text-3xl font-bold text-purple-600">{overallStats.outRate}%</div><div className="text-sm text-gray-500">Out Rate (contact)</div></div>
+              </div>
+              <div className="border-t pt-4">
+                <p className="text-sm font-medium text-gray-600 mb-3">Strike Breakdown</p>
+                <div className="grid grid-cols-4 gap-3 text-center">
+                  <div>
+                    <div className="text-xl font-bold text-green-700">{overallStats.calledStrikeRate}%</div>
+                    <div className="text-xs text-gray-500">Called</div>
+                    <div className="text-xs text-gray-400">{overallStats.calledStrikes}</div>
+                  </div>
+                  <div>
+                    <div className="text-xl font-bold text-orange-600">{overallStats.swingingStrikeRate}%</div>
+                    <div className="text-xs text-gray-500">Swinging</div>
+                    <div className="text-xs text-gray-400">{overallStats.swingingStrikes}</div>
+                  </div>
+                  <div>
+                    <div className="text-xl font-bold text-yellow-600">{overallStats.foulRate}%</div>
+                    <div className="text-xs text-gray-500">Foul</div>
+                    <div className="text-xs text-gray-400">{overallStats.fouls}</div>
+                  </div>
+                  <div>
+                    <div className="text-xl font-bold text-red-500">{overallStats.whiffRate}%</div>
+                    <div className="text-xs text-gray-500">Whiff</div>
+                    <div className="text-xs text-gray-400">of swings</div>
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -366,6 +426,29 @@ export default function MetricsPage() {
                 </div>
               ))}
             </div>
+
+            {/* Pitch Mix */}
+            {pitchMix.length > 0 && (
+              <div className="bg-white rounded-lg shadow p-4 mb-6">
+                <h2 className="text-lg font-semibold text-gray-900 mb-4">Pitch Mix</h2>
+                <div className="space-y-3">
+                  {pitchMix.map(g => (
+                    <div key={g.label}>
+                      <div className="flex justify-between text-sm mb-1">
+                        <span className="font-medium text-gray-700">{g.label}</span>
+                        <span className="text-gray-500">{g.pct}% &nbsp;·&nbsp; {g.count} pitches &nbsp;·&nbsp; {g.strikeRate}% K &nbsp;·&nbsp; {g.whiffRate > 0 ? `${g.whiffRate}% whiff` : '—'}</span>
+                      </div>
+                      <div className="w-full bg-gray-100 rounded-full h-4">
+                        <div
+                          className="bg-blue-500 h-4 rounded-full"
+                          style={{ width: `${g.pct}%` }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {/* Stats by Inning */}
             {statsByInning.length > 1 && (
