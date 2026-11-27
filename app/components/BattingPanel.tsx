@@ -17,6 +17,7 @@ const BAT_CHOICES: { value: BatChoice; label: string; on: string }[] = [
 import { ZonePicker } from './ZoneGrid';
 import { walkPitches, kindOfBattingPitch, nextSpot, batterFields, batterUpdate, spotLabel, step, byTime, hitterLines } from '../lib/atbat';
 import BatterBar, { BatterPicker } from './BatterBar';
+import UndoConfirm from './UndoConfirm';
 
 interface Props {
   sessionId: string;
@@ -95,9 +96,21 @@ export default function BattingPanel({ sessionId, inning, lineup, canEdit, isAut
     setFoulBunt(false);
   };
 
+  // Undo asks first; the confirm is tied to the last pitch's id so it clears itself if that changes
+  const last = pitches[pitches.length - 1];
+  const [confirmUndoId, setConfirmUndoId] = useState<string | null>(null);
+  const confirmingUndo = !!last && confirmUndoId === last.id;
+  const undoSummary = last
+    ? [
+        spotLabel(last),
+        last.pitchType ? OPP_PITCH_TYPES.find(p => p.value === last.pitchType)?.label : null,
+        last.zone ? zoneTag(last.zone) : null,
+        last.outcome === 'foul' && last.foulBunt ? 'Foul bunt (K)' : BAT_OUTCOMES.find(o => o.value === last.outcome)?.label,
+      ].filter(Boolean).join(' · ')
+    : '';
   const handleUndo = async () => {
-    const last = pitches[pitches.length - 1];
-    if (canEdit && last) {
+    if (canEdit && last && confirmingUndo) {
+      setConfirmUndoId(null);
       await remove(last.id);
       setManualSpot(null);
     }
@@ -192,6 +205,9 @@ export default function BattingPanel({ sessionId, inning, lineup, canEdit, isAut
           </button>
         </div>
 
+        {confirmingUndo ? (
+          <UndoConfirm summary={undoSummary} onConfirm={handleUndo} onCancel={() => setConfirmUndoId(null)} />
+        ) : (
         <div className="flex gap-1">
           <button
             onClick={handleRecord}
@@ -204,7 +220,7 @@ export default function BattingPanel({ sessionId, inning, lineup, canEdit, isAut
               : preview?.ended ? `Record · ${endLabel[preview.ended]}` : 'Record'}
           </button>
           <button
-            onClick={handleUndo}
+            onClick={() => last && setConfirmUndoId(last.id)}
             disabled={!canEdit || pitches.length === 0}
             className="px-3 md:px-6 rounded-lg font-medium bg-gray-200 text-gray-700 disabled:opacity-50 text-xs md:text-sm leading-tight"
           >
@@ -216,6 +232,7 @@ export default function BattingPanel({ sessionId, inning, lineup, canEdit, isAut
             )}
           </button>
         </div>
+        )}
       </div>
 
       {/* Right column on iPad landscape: recent pitches + this game's hitters */}
@@ -243,7 +260,7 @@ export default function BattingPanel({ sessionId, inning, lineup, canEdit, isAut
                     {pitch.zone && <span className="text-gray-500">{zoneTag(pitch.zone)}</span>}
                     {pitch.pitchType && <span className="text-gray-500">{OPP_PITCH_TYPES.find(p => p.value === pitch.pitchType)?.label}</span>}
                     <span className={`px-1.5 py-0.5 rounded text-white ${o?.color ?? 'bg-gray-500'}`}>{o?.short}</span>
-                    {ended && <span className="px-1.5 py-0.5 rounded bg-gray-800 text-white">{endLabel[ended]}</span>}
+                    {ended && ended !== 'hit' && ended !== 'out' && ended !== 'hbp' && <span className="px-1.5 py-0.5 rounded bg-gray-800 text-white">{endLabel[ended]}</span>}
                   </div>
                 </div>
               );

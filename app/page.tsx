@@ -5,9 +5,10 @@ import { collection, query, where, getDocs, deleteDoc, doc, updateDoc } from 'fi
 import { signInWithEmailAndPassword, signOut, onAuthStateChanged } from 'firebase/auth';
 import { db, auth } from './lib/firebase';
 import { useFirestoreCollection } from './hooks/useFirestore';
-import { Pitch, Session, Player, LineupSpot, Zone, zoneTag, Execution, EXECUTION_OPTIONS, executionOf, Pitcher, PitchType, BallStrike, PitchResult, PITCH_TYPES, PITCH_TYPE_GROUPS, PITCHERS, BALL_STRIKE_OPTIONS, CONTACT_RESULTS, ContactResult, isStrike, CURRENT_SEASON, seasonOf, listSeasons } from './lib/types';
+import { Pitch, Session, Player, LineupSpot, Zone, zoneTag, Execution, EXECUTION_OPTIONS, executionOf, Pitcher, PitchType, BallStrike, PitchResult, PITCH_TYPES, PITCH_TYPE_GROUPS, PITCHERS, BALL_STRIKE_OPTIONS, CONTACT_RESULTS, RESULTS, ContactResult, isStrike, isContactResult, CURRENT_SEASON, seasonOf, listSeasons } from './lib/types';
 import { walkPitches, walkByGame, kindOfPitch, nextSpot, batterFields, batterUpdate, batterKey, spotLabel, step } from './lib/atbat';
 import ScoutingCard from './components/ScoutingCard';
+import UndoConfirm from './components/UndoConfirm';
 import { isDemo, demoStore, demoPitches } from './lib/demo';
 import LineupEditor from './components/LineupEditor';
 import BatterBar, { BatterPicker } from './components/BatterBar';
@@ -259,10 +260,22 @@ export default function PitchChart() {
     resetForm();
   };
 
-  // Undo removes the most recent pitch in this game, whichever pitcher threw it
+  // Undo removes the most recent pitch in this game, whichever pitcher threw it, after a confirm.
+  // The confirm is tied to that pitch's id, so it disappears on its own if anything else changes.
   const lastPitch = pitches[pitches.length - 1];
+  const [confirmUndoId, setConfirmUndoId] = useState<string | null>(null);
+  const confirmingUndo = !!lastPitch && confirmUndoId === lastPitch.id;
+  const undoSummary = lastPitch
+    ? [
+        `${lastPitch.pitcher}'s ${lastPitch.pitchType}`,
+        lastPitch.zone ? zoneTag(lastPitch.zone) : null,
+        BALL_STRIKE_OPTIONS.find(o => o.value === lastPitch.ballOrStrike)?.label,
+        lastPitch.result !== 'none' ? `${RESULTS.find(r => r.value === lastPitch.result)?.label ?? lastPitch.result}${isContactResult(lastPitch.result) ? (lastPitch.isOut ? ' (out)' : ' (safe)') : ''}` : null,
+      ].filter(Boolean).join(' · ') + (lastPitch.batterName || lastPitch.batterNumber ? ` to ${spotLabel(lastPitch)}` : '')
+    : '';
   const handleUndo = async () => {
-    if (canEdit && lastPitch) {
+    if (canEdit && lastPitch && confirmingUndo) {
+      setConfirmUndoId(null);
       await remove(lastPitch.id);
       setManualOppSpot(null);
     }
@@ -692,7 +705,10 @@ export default function PitchChart() {
             </button>
           </div>
 
-          {/* Record (shows how the at-bat ends, if it does) + Undo */}
+          {/* Record (shows how the at-bat ends, if it does) + Undo; Undo asks before deleting */}
+          {confirmingUndo ? (
+            <UndoConfirm summary={undoSummary} onConfirm={handleUndo} onCancel={() => setConfirmUndoId(null)} />
+          ) : (
           <div className="flex gap-1">
             <button
               onClick={handleRecordPitch}
@@ -707,7 +723,7 @@ export default function PitchChart() {
                 : pitchEnds ? `Record · ${endLabel[pitchEnds]}` : 'Record'}
             </button>
             <button
-              onClick={handleUndo}
+              onClick={() => lastPitch && setConfirmUndoId(lastPitch.id)}
               disabled={!canEdit || !lastPitch}
               className="px-3 md:px-6 rounded-lg font-medium bg-gray-200 text-gray-700 disabled:opacity-50 text-xs md:text-sm leading-tight"
               title={lastPitch ? `Delete the last pitch: ${lastPitch.pitcher} ${lastPitch.pitchType}` : undefined}
@@ -720,6 +736,7 @@ export default function PitchChart() {
               )}
             </button>
           </div>
+          )}
         </div>
 
         {/* Recent Pitches */}
@@ -763,7 +780,7 @@ export default function PitchChart() {
                   <div className="flex items-center gap-1.5">
                     {pitch.result !== 'none' && (
                       <>
-                        <span className="text-gray-500">{pitch.result}</span>
+                        <span className="text-gray-500">{RESULTS.find(r => r.value === pitch.result)?.label ?? pitch.result}</span>
                         <span className={`px-1.5 py-0.5 rounded ${
                           pitch.isOut ? 'bg-purple-100 text-purple-700' : 'bg-orange-100 text-orange-700'
                         }`}>

@@ -100,12 +100,12 @@ export const OPP_PITCH_TYPES: { value: OppPitchType; label: string }[] = [
 export type BatOutcome = 'swing-miss' | 'foul' | 'ball' | 'called-strike' | 'hit' | 'out' | 'hbp';
 
 export const BAT_OUTCOMES: { value: BatOutcome; label: string; short: string; color: string }[] = [
-  { value: 'swing-miss', label: 'Swing & Miss', short: 'SW', color: 'bg-orange-500' },
-  { value: 'foul', label: 'Foul', short: 'F', color: 'bg-yellow-500' },
-  { value: 'ball', label: 'Ball (took)', short: 'B', color: 'bg-sky-600' },
-  { value: 'called-strike', label: 'Called Strike (took)', short: 'CS', color: 'bg-red-600' },
-  { value: 'hit', label: 'Hit', short: 'H', color: 'bg-green-600' },
-  { value: 'out', label: 'In Play Out', short: 'OUT', color: 'bg-purple-600' },
+  { value: 'swing-miss', label: 'Swing & Miss', short: 'Swinging', color: 'bg-orange-500' },
+  { value: 'foul', label: 'Foul', short: 'Foul', color: 'bg-yellow-500' },
+  { value: 'ball', label: 'Ball (took)', short: 'Ball', color: 'bg-sky-600' },
+  { value: 'called-strike', label: 'Called Strike (took)', short: 'Called', color: 'bg-red-600' },
+  { value: 'hit', label: 'Hit', short: 'Hit', color: 'bg-green-600' },
+  { value: 'out', label: 'In Play Out', short: 'Out', color: 'bg-purple-600' },
   { value: 'hbp', label: 'Hit by Pitch', short: 'HBP', color: 'bg-gray-600' },
 ];
 
@@ -239,10 +239,10 @@ export const CONTACT_RESULTS: { value: ContactResult; label: string }[] = [
 ];
 
 export const BALL_STRIKE_OPTIONS: { value: BallStrike; label: string; short: string; on: string }[] = [
-  { value: 'ball', label: 'Ball', short: 'B', on: 'bg-yellow-500 text-white' },
-  { value: 'called-strike', label: 'Called Strike', short: 'CS', on: 'bg-green-600 text-white' },
-  { value: 'swinging-strike', label: 'Swinging Strike', short: 'SW', on: 'bg-green-600 text-white' },
-  { value: 'foul', label: 'Foul', short: 'F', on: 'bg-green-600 text-white' },
-  { value: 'in-play', label: 'In Play', short: 'IP', on: 'bg-purple-600 text-white' },
+  { value: 'ball', label: 'Ball', short: 'Ball', on: 'bg-yellow-500 text-white' },
+  { value: 'called-strike', label: 'Called Strike', short: 'Called', on: 'bg-green-600 text-white' },
+  { value: 'swinging-strike', label: 'Swinging Strike', short: 'Swinging', on: 'bg-green-600 text-white' },
+  { value: 'foul', label: 'Foul', short: 'Foul', on: 'bg-green-600 text-white' },
+  { value: 'in-play', label: 'In Play', short: 'In play', on: 'bg-purple-600 text-white' },
   { value: 'hbp', label: 'HBP', short: 'HBP', on: 'bg-gray-700 text-white' },
 ];
