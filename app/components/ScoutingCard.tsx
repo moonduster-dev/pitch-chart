@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { Pitch } from '../lib/types';
+import { Pitch, zoneTag } from '../lib/types';
 import { Walked, PaResult } from '../lib/atbat';
 
 interface AtBat {
@@ -14,7 +14,7 @@ interface AtBat {
 const resultLabel: Record<PaResult, string> = { k: 'K', out: 'Out', hit: 'HIT', bb: 'BB', hbp: 'HBP' };
 const kindShort: Record<string, string> = { ball: 'B', called: 'CS', swinging: 'SW', foul: 'F', hit: 'H', out: 'Out', k: 'K', hbp: 'HBP' };
 
-const pitchTag = (p: Pitch) => `${p.pitchType}${p.zone ? ` Z${p.zone}` : ''}`;
+const pitchTag = (p: Pitch) => `${p.pitchType}${p.zone ? ` ${zoneTag(p.zone)}` : ''}`;
 
 // Group "V3 Z7" style tags with counts: "V3 Z7 ×2, D1 Z8"
 function tally(tags: string[]): { tag: string; n: number }[] {

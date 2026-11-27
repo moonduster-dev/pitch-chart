@@ -5,7 +5,7 @@ import { collection, query, where, getDocs, deleteDoc, doc, updateDoc } from 'fi
 import { signInWithEmailAndPassword, signOut, onAuthStateChanged } from 'firebase/auth';
 import { db, auth } from './lib/firebase';
 import { useFirestoreCollection } from './hooks/useFirestore';
-import { Pitch, Session, Player, LineupSpot, Zone, Pitcher, PitchType, BallStrike, PitchResult, PITCH_TYPES, PITCH_TYPE_GROUPS, PITCHERS, RESULTS, BALL_STRIKE_OPTIONS, CURRENT_SEASON, seasonOf, listSeasons } from './lib/types';
+import { Pitch, Session, Player, LineupSpot, Zone, zoneTag, Pitcher, PitchType, BallStrike, PitchResult, PITCH_TYPES, PITCH_TYPE_GROUPS, PITCHERS, RESULTS, BALL_STRIKE_OPTIONS, CURRENT_SEASON, seasonOf, listSeasons } from './lib/types';
 import { walkPitches, walkByGame, kindOfPitch, nextSpot, batterFields, batterUpdate, batterKey, spotLabel } from './lib/atbat';
 import ScoutingCard from './components/ScoutingCard';
 import { isDemo, demoStore, demoPitches } from './lib/demo';
@@ -801,7 +801,7 @@ export default function PitchChart() {
                     </button>
                     <span className="text-gray-400 shrink-0">
                       {walkedById.get(pitch.id) && `${walkedById.get(pitch.id)!.countBefore.balls}-${walkedById.get(pitch.id)!.countBefore.strikes}`}
-                      {pitch.zone && ` · Z${pitch.zone}`}
+                      {pitch.zone && ` · ${zoneTag(pitch.zone)}`}
                     </span>
                   </div>
                   <div className="flex items-center justify-between">

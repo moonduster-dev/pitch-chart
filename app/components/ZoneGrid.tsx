@@ -34,7 +34,7 @@ export function ZoneHeatMap({ cells }: { cells: Record<Zone, ZoneHitting> }) {
           const c = cells[z];
           return (
             <div key={z} className="rounded p-1.5 text-center border border-gray-200" style={{ backgroundColor: color(c) }}>
-              <div className="text-[10px] text-gray-600 leading-none">Zone {z}</div>
+              <div className="text-[10px] text-gray-600 leading-none font-semibold">{z}</div>
               <div className="text-lg font-bold text-gray-900 leading-tight">{c.avg !== null ? fmtAvg(c.avg) : '—'}</div>
               <div className="text-[10px] text-gray-700 leading-tight">{c.hits}-{c.ab} · {c.pitches}p</div>
               {c.whiffRate !== null && <div className="text-[10px] text-gray-700 leading-tight">{c.whiffRate}% whiff</div>}
@@ -48,12 +48,12 @@ export function ZoneHeatMap({ cells }: { cells: Record<Zone, ZoneHitting> }) {
         <div className="flex-1 h-2 rounded" style={{ background: 'linear-gradient(to right, hsl(0,70%,70%), hsl(60,70%,70%), hsl(120,70%,70%))' }} />
         <span>Hot</span>
       </div>
-      <p className="text-[10px] text-gray-400 mt-0.5">AVG (hits-at bats) on at-bats ending in each zone. Catcher&apos;s view, 1-3 high.</p>
+      <p className="text-[10px] text-gray-400 mt-0.5">AVG (hits-at bats) on at-bats ending in each zone. Catcher&apos;s view.</p>
     </div>
   );
 }
 
-// Tap pad: zones 1–9 laid out like a phone keypad, catcher's view (1 = high/left, 9 = low/right).
+// Tap pad in ZONES order (5 MH 6 / 3 MM 4 / 1 ML 2), catcher's view.
 export function ZonePicker({ value, onChange }: { value: Zone | null; onChange: (z: Zone) => void }) {
   return (
     <BatterBoxes small>
@@ -95,7 +95,7 @@ export function ZoneMap({ cells, total }: { cells: Record<Zone, ZoneCell>; total
             className="rounded p-1.5 text-center border border-gray-200"
             style={{ backgroundColor: `rgba(37, 99, 235, ${alpha})` }}
           >
-            <div className="text-[10px] text-gray-500 leading-none">Zone {z}</div>
+            <div className="text-[10px] text-gray-500 leading-none font-semibold">{z}</div>
             <div className="text-lg font-bold text-gray-900 leading-tight">{c.count}</div>
             <div className="text-[10px] text-gray-700 leading-tight">
               {total > 0 ? Math.round((c.count / total) * 100) : 0}% of pitches

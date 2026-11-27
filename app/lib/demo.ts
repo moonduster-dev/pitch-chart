@@ -65,7 +65,7 @@ function mulberry32(seed: number) {
   };
 }
 
-interface Profile { hot: Zone[]; cold: Zone[]; weak: string } // weak = pitch family letter (F, C, V, R, D) or opp type
+interface Profile { hot: number[]; cold: number[]; weak: string } // weak = pitch family letter (F, C, V, R, D) or opp type
 type Hitter = LineupSpot & Profile;
 
 const OUR_HITTERS: Hitter[] = [
@@ -127,7 +127,8 @@ function generate(): Record<string, Doc[]> {
 
   // What one pitch does to a hitter, given where it was and what it was
   const throwPitch = (h: Profile, zone: Zone, family: string): PitchKind => {
-    const hot = h.hot.includes(zone), cold = h.cold.includes(zone), weak = family === h.weak;
+    const pos = ZONES.indexOf(zone) + 1; // 1-9 grid position, top-left to bottom-right
+    const hot = h.hot.includes(pos), cold = h.cold.includes(pos), weak = family === h.weak;
     if (r() > 0.55) return r() < 0.45 ? 'ball' : 'called';
     if (r() < 0.16 + (weak ? 0.28 : 0) + (cold ? 0.14 : 0) - (hot ? 0.08 : 0)) return 'swinging';
     if (r() < 0.38) return 'foul';

@@ -514,7 +514,7 @@ export default function MetricsPage() {
             {/* Location */}
             <div className="bg-white rounded-lg shadow p-4 mb-6">
               <h2 className="text-lg font-semibold text-gray-900 mb-1">Location (9 Zones)</h2>
-              <p className="text-xs text-gray-500 mb-4">Where pitches crossed the plate, catcher&apos;s view (1-3 high, 7-9 low). Darker = more pitches. K = strike %, ✓ = right pitch, right zone %, H = hits allowed.</p>
+              <p className="text-xs text-gray-500 mb-4">Where pitches crossed the plate, catcher&apos;s view. Darker = more pitches. K = strike %, ✓ = right pitch, right zone %, H = hits allowed.</p>
               {(() => {
                 const groups = showPerPitcher
                   ? PITCHERS.map(p => ({ label: p, list: pitches.filter(x => x.pitcher === p) }))

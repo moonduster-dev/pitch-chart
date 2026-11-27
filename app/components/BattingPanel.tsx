@@ -2,7 +2,7 @@
 
 import { useState, useMemo } from 'react';
 import { useFirestoreCollection } from '../hooks/useFirestore';
-import { BattingPitch, LineupSpot, OppPitchType, BatOutcome, ContactType, Zone, OPP_PITCH_TYPES, BAT_OUTCOMES, CONTACT_TYPES } from '../lib/types';
+import { BattingPitch, LineupSpot, OppPitchType, BatOutcome, ContactType, Zone, zoneTag, OPP_PITCH_TYPES, BAT_OUTCOMES, CONTACT_TYPES } from '../lib/types';
 import { ZonePicker } from './ZoneGrid';
 import { walkPitches, kindOfBattingPitch, nextSpot, batterFields, batterUpdate, spotLabel, step, byTime, hitterLines } from '../lib/atbat';
 import BatterBar, { BatterPicker } from './BatterBar';
@@ -195,7 +195,7 @@ export default function BattingPanel({ sessionId, inning, lineup, canEdit, isAut
                   </button>
                   <div className="flex items-center gap-1.5 shrink-0">
                     <span className="text-gray-400">{countBefore.balls}-{countBefore.strikes}</span>
-                    {pitch.zone && <span className="text-gray-500">Z{pitch.zone}</span>}
+                    {pitch.zone && <span className="text-gray-500">{zoneTag(pitch.zone)}</span>}
                     {pitch.pitchType && <span className="text-gray-500">{OPP_PITCH_TYPES.find(p => p.value === pitch.pitchType)?.label}</span>}
                     <span className={`px-1.5 py-0.5 rounded text-white ${o?.color ?? 'bg-gray-500'}`}>{o?.short}</span>
                     {ended && <span className="px-1.5 py-0.5 rounded bg-gray-800 text-white">{endLabel[ended]}</span>}

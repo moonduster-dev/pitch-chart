@@ -22,7 +22,7 @@ export interface Pitch {
   result: PitchResult;
   isOut: boolean;
   timestamp: Date;
-  // Where the pitch crossed the plate: 1–9, a 3×3 grid read like a phone keypad from the catcher's view
+  // Where the pitch crossed the plate (see Zone below)
   zone?: Zone;
   // Opponent hitter at the plate (snapshot, so later lineup subs don't rewrite history)
   batterName?: string;
@@ -30,8 +30,15 @@ export interface Pitch {
   lineupSpot?: number;
 }
 
-export type Zone = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
-export const ZONES: Zone[] = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+// Zones match the numbers in our pitch calls (F2 = fastball to zone 2). Catcher's view:
+//    5 | MH | 6
+//    3 | MM | 4
+//    1 | ML | 2
+export type Zone = '1' | '2' | '3' | '4' | '5' | '6' | 'ML' | 'MM' | 'MH';
+// Grid order: top row left→right, then middle row, then bottom row
+export const ZONES: Zone[] = ['5', 'MH', '6', '3', 'MM', '4', '1', 'ML', '2'];
+// Short tag for lists: "Z2", "MH"
+export const zoneTag = (z: Zone): string => (/^\d$/.test(z) ? `Z${z}` : z);
 
 // A spot in a batting order. Name and number are both optional; at least one is set.
 export interface LineupSpot {
