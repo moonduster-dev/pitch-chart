@@ -76,7 +76,7 @@ export default function BattingPanel({ sessionId, inning, lineup, canEdit, isAut
   const endLabel: Record<string, string> = { k: 'Strikeout', bb: 'Walk', hbp: 'HBP', hit: 'Hit', out: 'Out' };
 
   return (
-    <>
+    <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-3 lg:items-start">
       <div className="bg-white rounded-lg shadow p-2 mb-2">
         <BatterBar
           lineup={lineup}
@@ -101,7 +101,7 @@ export default function BattingPanel({ sessionId, inning, lineup, canEdit, isAut
               <button
                 key={pt.value}
                 onClick={() => setPitchType(pitchType === pt.value ? null : pt.value)}
-                className={`py-2 rounded-md text-[11px] font-medium ${pitchType === pt.value ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-700'}`}
+                className={`py-2 md:py-3 rounded-md text-[11px] md:text-sm font-medium ${pitchType === pt.value ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-700'}`}
               >
                 {pt.label}
               </button>
@@ -119,7 +119,7 @@ export default function BattingPanel({ sessionId, inning, lineup, canEdit, isAut
               <button
                 key={o.value}
                 onClick={() => { setOutcome(o.value); if (o.value !== 'hit' && o.value !== 'out') setContact(null); }}
-                className={`py-2.5 rounded-md text-xs font-medium leading-tight ${outcome === o.value ? `${o.color} text-white` : 'bg-gray-100 text-gray-700'} ${o.value === 'hbp' ? 'col-span-2' : ''}`}
+                className={`py-2.5 md:py-4 rounded-md text-xs md:text-base font-medium leading-tight ${outcome === o.value ? `${o.color} text-white` : 'bg-gray-100 text-gray-700'} ${o.value === 'hbp' ? 'col-span-2' : ''}`}
               >
                 {o.label}
               </button>
@@ -133,7 +133,7 @@ export default function BattingPanel({ sessionId, inning, lineup, canEdit, isAut
             <button
               key={c.value}
               onClick={() => setContact(contact === c.value ? null : c.value)}
-              className={`py-2 rounded-md text-[11px] font-medium ${contact === c.value && isContact ? 'bg-purple-600 text-white' : 'bg-gray-100 text-gray-700'}`}
+              className={`py-2 md:py-3 rounded-md text-[11px] md:text-sm font-medium ${contact === c.value && isContact ? 'bg-purple-600 text-white' : 'bg-gray-100 text-gray-700'}`}
             >
               {c.label}
             </button>
@@ -144,7 +144,7 @@ export default function BattingPanel({ sessionId, inning, lineup, canEdit, isAut
           <button
             onClick={handleRecord}
             disabled={!canRecord}
-            className={`flex-1 py-3.5 rounded-lg font-bold text-lg leading-tight ${canRecord ? 'bg-blue-600 text-white active:bg-blue-700' : 'bg-gray-300 text-gray-500'}`}
+            className={`flex-1 py-3.5 md:py-5 rounded-lg font-bold text-lg md:text-2xl leading-tight ${canRecord ? 'bg-blue-600 text-white active:bg-blue-700' : 'bg-gray-300 text-gray-500'}`}
           >
             {isArchived ? 'Archived' : !isAuthenticated ? 'Login to Record' : preview?.ended ? `Record · ${endLabel[preview.ended]}` : 'Record'}
           </button>
@@ -158,6 +158,8 @@ export default function BattingPanel({ sessionId, inning, lineup, canEdit, isAut
         </div>
       </div>
 
+      {/* Right column on iPad landscape: recent pitches + this game's hitters */}
+      <div>
       {/* Recent pitches */}
       <div className="bg-white rounded-lg shadow p-2.5 mb-2">
         <h2 className="text-xs font-medium text-gray-700 mb-1.5">Our At-Bats — Inning {inning}</h2>
@@ -224,6 +226,7 @@ export default function BattingPanel({ sessionId, inning, lineup, canEdit, isAut
           </div>
         </div>
       )}
+      </div>
 
       {picking && (
         <BatterPicker
@@ -237,6 +240,6 @@ export default function BattingPanel({ sessionId, inning, lineup, canEdit, isAut
           onClose={() => setPicking(null)}
         />
       )}
-    </>
+    </div>
   );
 }

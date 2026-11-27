@@ -510,12 +510,12 @@ export default function PitchChart() {
     if (strikeThree) { setResult('strikeout'); setIsOut(true); }
     else if (result === 'strikeout') { setResult('none'); setIsOut(null); }
   };
-  const tap = 'rounded-md text-[11px] font-medium leading-tight transition-colors';
+  const tap = 'rounded-md text-[11px] md:text-sm md:py-3 font-medium leading-tight transition-colors';
   const off = 'bg-gray-100 text-gray-700 active:bg-gray-200';
 
   return (
     <div className="bg-gray-100 px-2 pt-1.5 pb-2">
-      <div className="max-w-2xl mx-auto">
+      <div className="max-w-2xl md:max-w-3xl lg:max-w-6xl mx-auto">
 
         {/* Top bar: game + nav */}
         <div className="flex items-center gap-1.5 mb-1.5">
@@ -559,7 +559,7 @@ export default function PitchChart() {
             isArchived={isArchived}
             onEditLineup={() => setEditingLineup('us')}
           />
-        ) : <>
+        ) : <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-3 lg:items-start">
 
         <div className="bg-white rounded-lg shadow p-2 mb-2">
 
@@ -604,7 +604,7 @@ export default function PitchChart() {
                     <button
                       key={pt.value}
                       onClick={() => setSelectedPitchType(pt.value)}
-                      className={`h-9 rounded-md text-xs font-bold transition-colors ${
+                      className={`h-9 md:h-12 rounded-md text-xs md:text-base font-bold transition-colors ${
                         selectedPitchType === pt.value ? 'bg-blue-600 text-white' : off
                       }`}
                     >
@@ -662,21 +662,21 @@ export default function PitchChart() {
             <button
               onClick={() => setIsOut(true)}
               disabled={!isContactResult}
-              className={`w-12 rounded-md text-xs font-semibold ${isOut === true && isContactResult ? 'bg-green-600 text-white' : off} disabled:opacity-30`}
+              className={`w-12 md:w-20 rounded-md text-xs md:text-sm font-semibold ${isOut === true && isContactResult ? 'bg-green-600 text-white' : off} disabled:opacity-30`}
             >
               Out
             </button>
             <button
               onClick={() => setIsOut(false)}
               disabled={!isContactResult}
-              className={`w-12 rounded-md text-xs font-semibold leading-tight ${isOut === false && isContactResult ? 'bg-red-600 text-white' : off} disabled:opacity-30`}
+              className={`w-12 md:w-20 rounded-md text-xs md:text-sm font-semibold leading-tight ${isOut === false && isContactResult ? 'bg-red-600 text-white' : off} disabled:opacity-30`}
             >
               Safe/ Hit
             </button>
             <button
               onClick={handleRecordPitch}
               disabled={!canRecord || !canEdit}
-              className={`flex-1 py-3.5 rounded-lg font-bold text-lg transition-colors ${
+              className={`flex-1 py-3.5 md:py-5 rounded-lg font-bold text-lg md:text-2xl transition-colors ${
                 canRecord && canEdit ? 'bg-blue-600 text-white active:bg-blue-700' : 'bg-gray-300 text-gray-500'
               }`}
             >
@@ -685,7 +685,7 @@ export default function PitchChart() {
             <button
               onClick={handleUndo}
               disabled={!canEdit || currentPitcherPitches.length === 0}
-              className="px-3 rounded-lg font-medium bg-gray-200 text-gray-700 disabled:opacity-50 text-xs"
+              className="px-3 md:px-5 rounded-lg font-medium bg-gray-200 text-gray-700 disabled:opacity-50 text-xs md:text-sm"
             >
               Undo
             </button>
@@ -748,7 +748,7 @@ export default function PitchChart() {
             </div>
           )}
         </div>
-        </>}
+        </div>}
 
       </div>
 

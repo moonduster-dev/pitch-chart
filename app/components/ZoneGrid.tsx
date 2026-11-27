@@ -64,7 +64,7 @@ export function ZonePicker({ value, onChange, compact = false }: { value: Zone |
             key={z}
             onClick={() => onChange(z)}
             aria-label={`Zone ${z}`}
-            className={`${compact ? 'h-12' : 'h-10'} rounded transition-colors ${
+            className={`${compact ? 'h-12 md:h-20' : 'h-10'} rounded transition-colors ${
               value === z ? 'bg-blue-600' : 'bg-white hover:bg-gray-200 border border-gray-200'
             }`}
           />
