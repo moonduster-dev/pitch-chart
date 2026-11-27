@@ -1,12 +1,20 @@
 'use client';
 
-import { useState, useMemo, useEffect } from 'react';
-import { collection, query, where, getDocs, deleteDoc, doc } from 'firebase/firestore';
+import { useState, useMemo, useEffect, useCallback } from 'react';
+import { collection, query, where, getDocs, deleteDoc, doc, updateDoc } from 'firebase/firestore';
 import { signInWithEmailAndPassword, signOut, onAuthStateChanged } from 'firebase/auth';
 import { db, auth } from './lib/firebase';
 import { useFirestoreCollection } from './hooks/useFirestore';
-import { Pitch, Session, Pitcher, PitchType, BallStrike, PitchResult, PITCH_TYPES, PITCH_TYPE_GROUPS, PITCHERS, RESULTS, BALL_STRIKE_OPTIONS, CURRENT_SEASON, seasonOf, listSeasons } from './lib/types';
+import { Pitch, Session, Player, LineupSpot, Zone, Pitcher, PitchType, BallStrike, PitchResult, PITCH_TYPES, PITCH_TYPE_GROUPS, PITCHERS, RESULTS, BALL_STRIKE_OPTIONS, CURRENT_SEASON, seasonOf, listSeasons } from './lib/types';
+import { walkPitches, walkByGame, kindOfPitch, nextSpot, batterFields, batterUpdate, batterKey, spotLabel } from './lib/atbat';
+import ScoutingCard from './components/ScoutingCard';
+import LineupEditor from './components/LineupEditor';
+import BatterBar, { BatterPicker } from './components/BatterBar';
+import BattingPanel from './components/BattingPanel';
+import { ZonePicker } from './components/ZoneGrid';
 import Link from 'next/link';
+
+const NO_LINEUP: LineupSpot[] = [];
 
 export default function PitchChart() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
@@ -63,13 +71,22 @@ export default function PitchChart() {
   const [ballOrStrike, setBallOrStrike] = useState<BallStrike | null>(null);
   const [result, setResult] = useState<PitchResult>('none');
   const [isOut, setIsOut] = useState<boolean | null>(null);
+  const [zone, setZone] = useState<Zone | null>(null);
+
+  // We're pitching (our pitchers vs their hitters) or batting (our hitters vs their pitcher)
+  const [mode, setMode] = useState<'pitching' | 'batting'>('pitching');
+  const [editingLineup, setEditingLineup] = useState<'us' | 'opp' | null>(null);
+  const [manualOppSpot, setManualOppSpot] = useState<number | null>(null);
+  const [picking, setPicking] = useState<'current' | string | null>(null);
 
   const { data: sessions, add: addSession, remove: removeSession } = useFirestoreCollection<Session>('sessions', {
     orderByField: 'createdAt',
     orderDirection: 'desc',
   });
 
-  const { data: pitches, loading: pitchesLoading, add, remove } = useFirestoreCollection<Pitch>('pitches', {
+  const { data: roster, add: addPlayer } = useFirestoreCollection<Player>('players');
+
+  const { data: pitches, loading: pitchesLoading, add, remove, update } = useFirestoreCollection<Pitch>('pitches', {
     whereField: 'sessionId',
     whereValue: activeSessionId ?? '',
     orderByField: 'timestamp',
@@ -79,6 +96,7 @@ export default function PitchChart() {
   // When session changes, mark as not yet restored
   useEffect(() => {
     setSessionRestored(false);
+    setManualOppSpot(null);
   }, [activeSessionId]);
 
   // Once pitches load for a resumed game, restore inning to last recorded
@@ -106,10 +124,12 @@ export default function PitchChart() {
     setBallOrStrike(null);
     setResult('none');
     setIsOut(null);
+    setZone(null);
   };
 
   const canRecord =
     selectedPitchType !== null &&
+    zone !== null &&
     correctPitch !== null &&
     ballOrStrike !== null &&
     (result === 'none' || isOut !== null);
@@ -117,6 +137,74 @@ export default function PitchChart() {
   const activeSession = sessions.find(s => s.id === activeSessionId);
   const isArchived = activeSession !== undefined && seasonOf(activeSession) !== CURRENT_SEASON;
   const canEdit = isAuthenticated && !isArchived;
+
+  const ourLineup = activeSession?.ourLineup ?? NO_LINEUP;
+  const oppLineup = activeSession?.oppLineup ?? NO_LINEUP;
+
+  // Count and batter for their hitters, across both of our pitchers
+  const { walked: pitchingWalked, count: oppCount } = useMemo(() => walkPitches(pitches, kindOfPitch), [pitches]);
+  const oppSpot = manualOppSpot ?? nextSpot(pitchingWalked, oppLineup.length);
+  const walkedById = useMemo(() => new Map(pitchingWalked.map(w => [w.pitch.id, w])), [pitchingWalked]);
+
+  // Earlier games vs this same opponent, for the scouting card
+  const priorGames = useMemo(() => {
+    const opp = activeSession?.opponent?.trim().toLowerCase();
+    if (!opp) return [];
+    return sessions.filter(s => s.id !== activeSessionId && s.opponent?.trim().toLowerCase() === opp);
+  }, [sessions, activeSessionId, activeSession?.opponent]);
+  const priorGameIds = priorGames.map(s => s.id).slice(0, 30).join(',');
+  const [priorPitches, setPriorPitches] = useState<Pitch[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    const firestore = db;
+    const ids = priorGameIds ? priorGameIds.split(',') : [];
+    (async () => {
+      if (!firestore || ids.length === 0) { if (!cancelled) setPriorPitches([]); return; }
+      const snap = await getDocs(query(collection(firestore, 'pitches'), where('sessionId', 'in', ids)));
+      if (!cancelled) setPriorPitches(snap.docs.map(d => ({ id: d.id, ...d.data() })) as Pitch[]);
+    })();
+    return () => { cancelled = true; };
+  }, [priorGameIds]);
+
+  const currentOppBatterKey = batterKey({ batterName: oppLineup[oppSpot]?.name, batterNumber: oppLineup[oppSpot]?.number });
+  const scoutingWalked = useMemo(() => {
+    if (!currentOppBatterKey) return [];
+    const all = [...walkByGame(priorPitches, kindOfPitch), ...pitchingWalked];
+    return all.filter(w => batterKey(w.pitch) === currentOppBatterKey);
+  }, [priorPitches, pitchingWalked, currentOppBatterKey]);
+  const gameLabelOf = useCallback(
+    (sid: string) => sessions.find(s => s.id === sid)?.date ?? 'Earlier game',
+    [sessions]
+  );
+
+  const saveLineup = async (which: 'us' | 'opp', lineup: LineupSpot[]) => {
+    if (!db || !activeSessionId) return;
+    await updateDoc(doc(db, 'sessions', activeSessionId), which === 'us' ? { ourLineup: lineup } : { oppLineup: lineup });
+    if (which === 'us') {
+      // Remember new names on our roster for next game
+      const known = new Set(roster.map(p => p.name.toLowerCase()));
+      for (const s of lineup) {
+        if (s.name && !known.has(s.name.toLowerCase())) {
+          known.add(s.name.toLowerCase());
+          await addPlayer({ name: s.name, ...(s.number ? { number: s.number } : {}) } as Omit<Player, 'id'>);
+        }
+      }
+    }
+  };
+
+  // Offer to copy a lineup from a previous game (same opponent for theirs, any game for ours)
+  const lineupToCopy = (which: 'us' | 'opp'): { label: string; lineup: LineupSpot[] } | undefined => {
+    const prev = sessions.find(s =>
+      s.id !== activeSessionId &&
+      (which === 'us' ? (s.ourLineup?.length ?? 0) > 0
+        : (s.oppLineup?.length ?? 0) > 0 && !!activeSession?.opponent && s.opponent?.toLowerCase() === activeSession.opponent.toLowerCase())
+    );
+    if (!prev) return undefined;
+    return {
+      label: `lineup from ${prev.opponent ? `vs ${prev.opponent}` : 'practice'} (${prev.date})`,
+      lineup: (which === 'us' ? prev.ourLineup : prev.oppLineup) ?? [],
+    };
+  };
 
   const seasons = useMemo(() => listSeasons(sessions), [sessions]);
   const seasonSessions = useMemo(
@@ -136,8 +224,11 @@ export default function PitchChart() {
       ballOrStrike: ballOrStrike!,
       result,
       isOut: result === 'none' ? false : isOut!,
+      zone: zone!,
       timestamp: new Date(),
+      ...batterFields(oppLineup, oppSpot),
     } as Omit<Pitch, 'id'>);
+    setManualOppSpot(null);
     resetForm();
   };
 
@@ -145,14 +236,17 @@ export default function PitchChart() {
     if (canEdit && currentPitcherPitches.length > 0) {
       const lastPitch = currentPitcherPitches[currentPitcherPitches.length - 1];
       await remove(lastPitch.id);
+      setManualOppSpot(null);
     }
   };
 
   const handleDeleteGame = async (sessionId: string) => {
     if (!db) return;
     const firestore = db;
-    const snap = await getDocs(query(collection(firestore, 'pitches'), where('sessionId', '==', sessionId)));
-    await Promise.all(snap.docs.map(d => deleteDoc(doc(firestore, 'pitches', d.id))));
+    for (const name of ['pitches', 'battingPitches']) {
+      const snap = await getDocs(query(collection(firestore, name), where('sessionId', '==', sessionId)));
+      await Promise.all(snap.docs.map(d => deleteDoc(doc(firestore, name, d.id))));
+    }
     await removeSession(sessionId);
     setConfirmDeleteId(null);
   };
@@ -169,6 +263,7 @@ export default function PitchChart() {
       setNewOpponent('');
       setPitcher('Ashley');
       setInning(1);
+      setMode('pitching');
       resetForm();
     }
   };
@@ -413,10 +508,23 @@ export default function PitchChart() {
           </div>
         </div>
 
+        {/* We're pitching / We're batting */}
+        <div className="grid grid-cols-2 gap-1 bg-white rounded-lg shadow p-1 mb-2">
+          {(['pitching', 'batting'] as const).map(m => (
+            <button
+              key={m}
+              onClick={() => { setMode(m); setPicking(null); }}
+              className={`py-2 rounded-md text-sm font-bold transition-colors ${mode === m ? 'bg-gray-800 text-white' : 'text-gray-600 hover:bg-gray-100'}`}
+            >
+              {m === 'pitching' ? "We're Pitching" : "We're Batting"}
+            </button>
+          ))}
+        </div>
+
         {/* Pitcher + Inning */}
         <div className="bg-white rounded-lg shadow p-2.5 mb-2">
-          <div className="grid grid-cols-2 gap-3">
-            <div>
+          <div className={`grid gap-3 ${mode === 'pitching' ? 'grid-cols-2' : 'grid-cols-1'}`}>
+            {mode === 'pitching' && <div>
               <label className="text-xs text-gray-500 mb-1 block">Pitcher</label>
               <div className="flex gap-1.5">
                 {PITCHERS.map((p) => (
@@ -431,7 +539,7 @@ export default function PitchChart() {
                   </button>
                 ))}
               </div>
-            </div>
+            </div>}
             <div>
               <label className="text-xs text-gray-500 mb-1 block">Inning</label>
               <div className="flex items-center gap-2">
@@ -448,11 +556,23 @@ export default function PitchChart() {
                 >
                   +
                 </button>
-                <span className="text-xs text-gray-500">{currentInningPitches.length}p</span>
+                {mode === 'pitching' && <span className="text-xs text-gray-500">{currentInningPitches.length}p</span>}
               </div>
             </div>
           </div>
         </div>
+
+        {mode === 'batting' && activeSessionId ? (
+          <BattingPanel
+            sessionId={activeSessionId}
+            inning={inning}
+            lineup={ourLineup}
+            canEdit={canEdit}
+            isAuthenticated={isAuthenticated}
+            isArchived={isArchived}
+            onEditLineup={() => setEditingLineup('us')}
+          />
+        ) : <>
 
         {/* Stats */}
         <div className="bg-white rounded-lg shadow p-2.5 mb-2">
@@ -478,6 +598,19 @@ export default function PitchChart() {
 
         {/* Record Pitch */}
         <div className="bg-white rounded-lg shadow p-2.5 mb-2">
+
+          <BatterBar
+            lineup={oppLineup}
+            spot={oppSpot}
+            count={oppCount}
+            canEdit={canEdit}
+            onChangeBatter={() => setPicking('current')}
+            onEditLineup={() => setEditingLineup('opp')}
+          />
+
+          {currentOppBatterKey && activeSessionId && (
+            <ScoutingCard walked={scoutingWalked} gameLabelOf={gameLabelOf} currentSessionId={activeSessionId} />
+          )}
 
           {/* Pitch Type */}
           <div className="mb-2">
@@ -506,10 +639,19 @@ export default function PitchChart() {
             </div>
           </div>
 
+          {/* Location */}
+          <div className="mb-2 flex gap-3 items-start">
+            <div>
+              <label className="text-xs text-gray-500 mb-1 block">Zone thrown</label>
+              <ZonePicker value={zone} onChange={setZone} />
+            </div>
+            <p className="text-[11px] text-gray-400 pt-5 leading-snug">Catcher&apos;s view.<br />1-3 high, 7-9 low.<br />Pick the closest zone.</p>
+          </div>
+
           {/* Correct + Ball/Strike side by side */}
           <div className="grid grid-cols-2 gap-2 mb-2">
             <div>
-              <label className="text-xs text-gray-500 mb-1 block">Correct Pitch?</label>
+              <label className="text-xs text-gray-500 mb-1 block">Right pitch, right zone?</label>
               <div className="flex gap-1.5">
                 <button
                   onClick={() => setCorrectPitch(true)}
@@ -630,7 +772,21 @@ export default function PitchChart() {
           ) : (
             <div className="space-y-1">
               {currentInningPitches.slice(-5).reverse().map((pitch) => (
-                <div key={pitch.id} className="flex items-center justify-between text-xs bg-gray-50 rounded px-2 py-1">
+                <div key={pitch.id} className="text-xs bg-gray-50 rounded px-2 py-1">
+                  <div className="flex items-center justify-between text-[11px] mb-0.5">
+                    <button
+                      onClick={() => canEdit && oppLineup.length > 0 && setPicking(pitch.id)}
+                      className={`truncate text-left ${canEdit && oppLineup.length > 0 ? 'text-blue-700' : 'text-gray-500'}`}
+                      title={canEdit ? 'Tap to change batter' : undefined}
+                    >
+                      {pitch.batterName || pitch.batterNumber ? spotLabel(pitch) : canEdit && oppLineup.length > 0 ? 'Set batter' : ''}
+                    </button>
+                    <span className="text-gray-400 shrink-0">
+                      {walkedById.get(pitch.id) && `${walkedById.get(pitch.id)!.countBefore.balls}-${walkedById.get(pitch.id)!.countBefore.strikes}`}
+                      {pitch.zone && ` · Z${pitch.zone}`}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
                   <div className="flex items-center gap-1.5">
                     <span className="font-medium">
                       {PITCH_TYPES.find(pt => pt.value === pitch.pitchType)?.label}
@@ -658,13 +814,39 @@ export default function PitchChart() {
                       </>
                     )}
                   </div>
+                  </div>
                 </div>
               ))}
             </div>
           )}
         </div>
+        </>}
 
       </div>
+
+      {editingLineup && (
+        <LineupEditor
+          title={editingLineup === 'us' ? 'Our Lineup' : `${activeSession?.opponent ?? 'Opponent'} Lineup`}
+          lineup={editingLineup === 'us' ? ourLineup : oppLineup}
+          roster={editingLineup === 'us' ? roster : []}
+          copyFrom={lineupToCopy(editingLineup)}
+          onSave={l => saveLineup(editingLineup, l)}
+          onClose={() => setEditingLineup(null)}
+        />
+      )}
+
+      {picking && mode === 'pitching' && (
+        <BatterPicker
+          title={picking === 'current' ? 'Who is batting?' : 'Change batter on this pitch'}
+          lineup={oppLineup}
+          current={picking === 'current' ? oppSpot : pitches.find(p => p.id === picking)?.lineupSpot}
+          onPick={i => {
+            if (picking === 'current') setManualOppSpot(i);
+            else update(picking, batterUpdate(oppLineup, i) as unknown as Partial<Pitch>);
+          }}
+          onClose={() => setPicking(null)}
+        />
+      )}
     </div>
   );
 }

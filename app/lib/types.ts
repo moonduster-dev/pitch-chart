@@ -22,6 +22,21 @@ export interface Pitch {
   result: PitchResult;
   isOut: boolean;
   timestamp: Date;
+  // Where the pitch crossed the plate: 1–9, a 3×3 grid read like a phone keypad from the catcher's view
+  zone?: Zone;
+  // Opponent hitter at the plate (snapshot, so later lineup subs don't rewrite history)
+  batterName?: string;
+  batterNumber?: string;
+  lineupSpot?: number;
+}
+
+export type Zone = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+export const ZONES: Zone[] = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+
+// A spot in a batting order. Name and number are both optional; at least one is set.
+export interface LineupSpot {
+  name?: string;
+  number?: string;
 }
 
 export interface Session {
@@ -29,7 +44,64 @@ export interface Session {
   date: string;
   opponent?: string;
   season?: string;
+  ourLineup?: LineupSpot[];
+  oppLineup?: LineupSpot[];
   createdAt: Date;
+}
+
+// Our roster, built up automatically from names entered in our lineup.
+export interface Player {
+  id: string;
+  name: string;
+  number?: string;
+}
+
+// ── Our hitters vs. the opponent's pitcher ─────────────────────────────────
+export type OppPitchType = 'FB' | 'CH' | 'CV' | 'RS' | 'DP' | 'SC';
+
+export const OPP_PITCH_TYPES: { value: OppPitchType; label: string }[] = [
+  { value: 'FB', label: 'Fast' },
+  { value: 'CH', label: 'Change' },
+  { value: 'CV', label: 'Curve' },
+  { value: 'RS', label: 'Rise' },
+  { value: 'DP', label: 'Drop' },
+  { value: 'SC', label: 'Screw' },
+];
+
+export type BatOutcome = 'swing-miss' | 'foul' | 'ball' | 'called-strike' | 'hit' | 'out' | 'hbp';
+
+export const BAT_OUTCOMES: { value: BatOutcome; label: string; short: string; color: string }[] = [
+  { value: 'swing-miss', label: 'Swing & Miss', short: 'SW', color: 'bg-orange-500' },
+  { value: 'foul', label: 'Foul', short: 'F', color: 'bg-yellow-500' },
+  { value: 'ball', label: 'Ball (took)', short: 'B', color: 'bg-sky-600' },
+  { value: 'called-strike', label: 'Called Strike (took)', short: 'CS', color: 'bg-red-600' },
+  { value: 'hit', label: 'Hit', short: 'H', color: 'bg-green-600' },
+  { value: 'out', label: 'In Play Out', short: 'OUT', color: 'bg-purple-600' },
+  { value: 'hbp', label: 'Hit by Pitch', short: 'HBP', color: 'bg-gray-600' },
+];
+
+export type ContactType = 'grounder' | 'linedrive' | 'flyball' | 'bunt';
+
+export const CONTACT_TYPES: { value: ContactType; label: string }[] = [
+  { value: 'grounder', label: 'Grounder' },
+  { value: 'linedrive', label: 'Line Drive' },
+  { value: 'flyball', label: 'Fly Ball' },
+  { value: 'bunt', label: 'Bunt' },
+];
+
+export interface BattingPitch {
+  id: string;
+  sessionId: string;
+  inning: number;
+  oppPitcher?: string;
+  pitchType?: OppPitchType;
+  outcome: BatOutcome;
+  contact?: ContactType;
+  zone?: Zone;
+  batterName?: string;
+  batterNumber?: string;
+  lineupSpot?: number;
+  timestamp: Date;
 }
 
 // New games are tagged with CURRENT_SEASON. To start a new season, change it here.

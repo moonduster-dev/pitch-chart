@@ -8,6 +8,7 @@ import {
   onSnapshot,
   addDoc,
   deleteDoc,
+  updateDoc,
   doc,
   where,
   Timestamp,
@@ -87,5 +88,10 @@ export function useFirestoreCollection<T extends { id: string }>(
     await deleteDoc(doc(db, collectionName, id));
   };
 
-  return { data, loading, error, add, remove };
+  const update = async (id: string, fields: Partial<Omit<T, 'id'>>) => {
+    if (!db) return;
+    await updateDoc(doc(db, collectionName, id), fields as Record<string, unknown>);
+  };
+
+  return { data, loading, error, add, remove, update };
 }

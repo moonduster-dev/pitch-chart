@@ -1,0 +1,97 @@
+'use client';
+
+import { Zone, ZONES } from '../lib/types';
+import type { ZoneHitting } from '../lib/atbat';
+
+const fmtAvg = (a: number) => a.toFixed(3).replace(/^0/, '');
+
+// Hitter heat map: green where they hit well, red where they don't (by AVG on at-bats ending in that zone).
+export function ZoneHeatMap({ cells }: { cells: Record<Zone, ZoneHitting> }) {
+  const color = (c: ZoneHitting) => {
+    if (c.avg === null) return c.pitches > 0 ? 'rgb(243, 244, 246)' : 'white';
+    // .000 → red, .250 → yellow, .500+ → green
+    const t = Math.min(1, c.avg / 0.5);
+    const hue = Math.round(t * 120);
+    return `hsl(${hue}, 70%, ${80 - 15 * Math.min(1, c.ab / 5)}%)`;
+  };
+  return (
+    <div>
+      <div className="grid grid-cols-3 gap-1 w-full max-w-xs border-2 border-gray-800 rounded p-1">
+        {ZONES.map(z => {
+          const c = cells[z];
+          return (
+            <div key={z} className="rounded p-1.5 text-center border border-gray-200" style={{ backgroundColor: color(c) }}>
+              <div className="text-[10px] text-gray-600 leading-none">Zone {z}</div>
+              <div className="text-lg font-bold text-gray-900 leading-tight">{c.avg !== null ? fmtAvg(c.avg) : '—'}</div>
+              <div className="text-[10px] text-gray-700 leading-tight">{c.hits}-{c.ab} · {c.pitches}p</div>
+              {c.whiffRate !== null && <div className="text-[10px] text-gray-700 leading-tight">{c.whiffRate}% whiff</div>}
+            </div>
+          );
+        })}
+      </div>
+      <div className="flex items-center gap-2 mt-1.5 text-[10px] text-gray-500 max-w-xs">
+        <span>Cold</span>
+        <div className="flex-1 h-2 rounded" style={{ background: 'linear-gradient(to right, hsl(0,70%,70%), hsl(60,70%,70%), hsl(120,70%,70%))' }} />
+        <span>Hot</span>
+      </div>
+      <p className="text-[10px] text-gray-400 mt-0.5">AVG (hits-at bats) on at-bats ending in each zone. Catcher&apos;s view, 1-3 high.</p>
+    </div>
+  );
+}
+
+// Tap pad: zones 1–9 laid out like a phone keypad, catcher's view (1 = high/left, 9 = low/right).
+export function ZonePicker({ value, onChange }: { value: Zone | null; onChange: (z: Zone) => void }) {
+  return (
+    <div className="grid grid-cols-3 gap-1 w-full max-w-[11rem] border-2 border-gray-800 rounded p-1 bg-gray-50">
+      {ZONES.map(z => (
+        <button
+          key={z}
+          onClick={() => onChange(z)}
+          className={`h-11 rounded text-base font-bold transition-colors ${
+            value === z ? 'bg-blue-600 text-white' : 'bg-white text-gray-700 hover:bg-gray-200 border border-gray-200'
+          }`}
+        >
+          {z}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export interface ZoneCell {
+  count: number;
+  strikeRate: number;
+  hits: number;
+  correctRate: number;
+}
+
+// Read-only map: shading by share of pitches thrown to each zone.
+export function ZoneMap({ cells, total }: { cells: Record<Zone, ZoneCell>; total: number }) {
+  const max = Math.max(1, ...ZONES.map(z => cells[z].count));
+  return (
+    <div className="grid grid-cols-3 gap-1 w-full max-w-xs border-2 border-gray-800 rounded p-1">
+      {ZONES.map(z => {
+        const c = cells[z];
+        const alpha = c.count === 0 ? 0 : 0.12 + 0.6 * (c.count / max);
+        return (
+          <div
+            key={z}
+            className="rounded p-1.5 text-center border border-gray-200"
+            style={{ backgroundColor: `rgba(37, 99, 235, ${alpha})` }}
+          >
+            <div className="text-[10px] text-gray-500 leading-none">Zone {z}</div>
+            <div className="text-lg font-bold text-gray-900 leading-tight">{c.count}</div>
+            <div className="text-[10px] text-gray-700 leading-tight">
+              {total > 0 ? Math.round((c.count / total) * 100) : 0}% of pitches
+            </div>
+            {c.count > 0 && (
+              <div className="text-[10px] text-gray-700 leading-tight">
+                {c.strikeRate}% K · {c.correctRate}% ✓{c.hits > 0 ? ` · ${c.hits}H` : ''}
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}

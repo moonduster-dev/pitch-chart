@@ -3,8 +3,25 @@
 import { useState, useMemo, useEffect } from 'react';
 import { collection, query, getDocs, orderBy } from 'firebase/firestore';
 import { db } from '../lib/firebase';
-import { Pitch, Session, Pitcher, PitchType, PITCH_TYPES, PITCH_TYPE_GROUPS, PITCHERS, RESULTS, CURRENT_SEASON, seasonOf, listSeasons } from '../lib/types';
+import { Pitch, Session, BattingPitch, Pitcher, PitchType, Zone, ZONES, PITCH_TYPES, PITCH_TYPE_GROUPS, PITCHERS, RESULTS, CURRENT_SEASON, seasonOf, listSeasons } from '../lib/types';
+import { ZoneMap, ZoneCell } from '../components/ZoneGrid';
+import HittersView from './HittersView';
 import Link from 'next/link';
+
+function zoneCells(pitchList: Pitch[]): { cells: Record<Zone, ZoneCell>; total: number } {
+  const zoned = pitchList.filter(p => p.zone);
+  const cells = Object.fromEntries(ZONES.map(z => {
+    const inZone = zoned.filter(p => p.zone === z);
+    const n = inZone.length;
+    return [z, {
+      count: n,
+      strikeRate: n > 0 ? Math.round((inZone.filter(p => p.ballOrStrike !== 'ball').length / n) * 100) : 0,
+      correctRate: n > 0 ? Math.round((inZone.filter(p => p.correctPitch).length / n) * 100) : 0,
+      hits: inZone.filter(p => (p.result === 'bunt' || p.result === 'grounder' || p.result === 'flyball') && !p.isOut).length,
+    }];
+  })) as unknown as Record<Zone, ZoneCell>;
+  return { cells, total: zoned.length };
+}
 
 interface PitchStats {
   total: number;
@@ -81,9 +98,10 @@ function PitchTypeTable({ stats }: { stats: Record<PitchType, PitchStats> }) {
 export default function MetricsPage() {
   const [allPitches, setPitches] = useState<Pitch[]>([]);
   const [allSessions, setSessions] = useState<Session[]>([]);
+  const [allBattingPitches, setBattingPitches] = useState<BattingPitch[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedPitcher, setSelectedPitcher] = useState<Pitcher | 'all'>('all');
-  const [view, setView] = useState<'season' | 'by-game'>('season');
+  const [view, setView] = useState<'season' | 'by-game' | 'hitters'>('season');
   const [selectedSeason, setSelectedSeason] = useState(CURRENT_SEASON);
 
   const seasons = useMemo(() => listSeasons(allSessions), [allSessions]);
@@ -95,16 +113,22 @@ export default function MetricsPage() {
     const sessionMap = new Map(allSessions.map(s => [s.id, s]));
     return allPitches.filter(p => seasonOf(sessionMap.get(p.sessionId)) === selectedSeason);
   }, [allPitches, allSessions, selectedSeason]);
+  const battingPitches = useMemo(() => {
+    const ids = new Set(sessions.map(s => s.id));
+    return allBattingPitches.filter(p => ids.has(p.sessionId));
+  }, [allBattingPitches, sessions]);
 
   useEffect(() => {
     const fetchData = async () => {
       if (!db) { setLoading(false); return; }
-      const [pitchSnap, sessionSnap] = await Promise.all([
+      const [pitchSnap, sessionSnap, battingSnap] = await Promise.all([
         getDocs(query(collection(db, 'pitches'), orderBy('timestamp', 'desc'))),
         getDocs(query(collection(db, 'sessions'), orderBy('createdAt', 'desc'))),
+        getDocs(collection(db, 'battingPitches')),
       ]);
       setPitches(pitchSnap.docs.map(doc => ({ id: doc.id, ...doc.data() })) as Pitch[]);
       setSessions(sessionSnap.docs.map(doc => ({ id: doc.id, ...doc.data() })) as Session[]);
+      setBattingPitches(battingSnap.docs.map(doc => ({ id: doc.id, ...doc.data() })) as BattingPitch[]);
       setLoading(false);
     };
     fetchData();
@@ -136,7 +160,7 @@ export default function MetricsPage() {
 
   const handleExportCSV = () => {
     const sessionMap = new Map(sessions.map(s => [s.id, s]));
-    const headers = ['Date', 'Opponent', 'Pitcher', 'Inning', 'Pitch Type', 'Correct', 'Ball/Strike', 'Result', 'Out'];
+    const headers = ['Date', 'Opponent', 'Pitcher', 'Inning', 'Batter #', 'Batter', 'Pitch Type', 'Zone', 'Correct', 'Ball/Strike', 'Result', 'Out'];
     const rows = filteredPitches.map(pitch => {
       const session = sessionMap.get(pitch.sessionId);
       return [
@@ -144,7 +168,10 @@ export default function MetricsPage() {
         session?.opponent ?? 'Practice',
         pitch.pitcher,
         pitch.inning,
+        pitch.batterNumber ?? '',
+        pitch.batterName ?? '',
         PITCH_TYPES.find(pt => pt.value === pitch.pitchType)?.label ?? pitch.pitchType,
+        pitch.zone ?? '',
         pitch.correctPitch ? 'Yes' : 'No',
         pitch.ballOrStrike,
         RESULTS.find(r => r.value === pitch.result)?.label ?? pitch.result,
@@ -286,12 +313,15 @@ export default function MetricsPage() {
               <div className="flex gap-2">
                 <button onClick={() => setView('season')} className={`px-4 py-2 rounded-lg font-medium transition-colors ${view === 'season' ? 'bg-gray-800 text-white' : 'bg-gray-200 text-gray-700 hover:bg-gray-300'}`}>Season</button>
                 <button onClick={() => setView('by-game')} className={`px-4 py-2 rounded-lg font-medium transition-colors ${view === 'by-game' ? 'bg-gray-800 text-white' : 'bg-gray-200 text-gray-700 hover:bg-gray-300'}`}>By Game</button>
+                <button onClick={() => setView('hitters')} className={`px-4 py-2 rounded-lg font-medium transition-colors ${view === 'hitters' ? 'bg-gray-800 text-white' : 'bg-gray-200 text-gray-700 hover:bg-gray-300'}`}>Hitters</button>
               </div>
             </div>
           </div>
         </div>
 
-        {filteredPitches.length === 0 ? (
+        {view === 'hitters' ? (
+          <HittersView pitches={filteredPitches} battingPitches={battingPitches} sessions={sessions} />
+        ) : filteredPitches.length === 0 ? (
           <div className="bg-white rounded-lg shadow p-8 text-center">
             <p className="text-gray-500">No pitch data recorded yet for {selectedSeason}.</p>
           </div>
@@ -472,6 +502,29 @@ export default function MetricsPage() {
                 </div>
               </div>
             )}
+
+            {/* Location */}
+            <div className="bg-white rounded-lg shadow p-4 mb-6">
+              <h2 className="text-lg font-semibold text-gray-900 mb-1">Location (9 Zones)</h2>
+              <p className="text-xs text-gray-500 mb-4">Where pitches crossed the plate, catcher&apos;s view (1-3 high, 7-9 low). Darker = more pitches. K = strike %, ✓ = right pitch, right zone %, H = hits allowed.</p>
+              {(() => {
+                const groups = showPerPitcher
+                  ? PITCHERS.map(p => ({ label: p, list: pitches.filter(x => x.pitcher === p) }))
+                  : [{ label: selectedPitcher as string, list: filteredPitches }];
+                const withZones = groups.map(g => ({ ...g, ...zoneCells(g.list) })).filter(g => g.total > 0);
+                if (withZones.length === 0) return <p className="text-sm text-gray-400">No zone data yet. Zones are recorded on pitches charted from now on.</p>;
+                return (
+                  <div className="flex flex-wrap gap-6">
+                    {withZones.map(g => (
+                      <div key={g.label}>
+                        <p className="text-sm font-medium text-gray-700 mb-2">{g.label} <span className="text-gray-400 font-normal">· {g.total} pitches</span></p>
+                        <ZoneMap cells={g.cells} total={g.total} />
+                      </div>
+                    ))}
+                  </div>
+                );
+              })()}
+            </div>
 
             {/* Stats by Inning */}
             {statsByInning.length > 1 && (
