@@ -77,7 +77,7 @@ export default function BattingPanel({ sessionId, inning, lineup, canEdit, isAut
 
   return (
     <>
-      <div className="bg-white rounded-lg shadow p-2.5 mb-2">
+      <div className="bg-white rounded-lg shadow p-2 mb-2">
         <BatterBar
           lineup={lineup}
           spot={spot}
@@ -87,25 +87,21 @@ export default function BattingPanel({ sessionId, inning, lineup, canEdit, isAut
           onEditLineup={onEditLineup}
         />
 
-        <div className="mb-2">
-          <label className="text-xs text-gray-500 mb-1 block">Their pitcher</label>
+        {/* Their pitcher + optional pitch type */}
+        <div className="flex items-center gap-1 mb-1.5">
           <input
             value={oppPitcher}
             onChange={e => setOppPitcher(e.target.value)}
-            placeholder="Name or # (optional)"
+            placeholder="Their pitcher"
             disabled={!canEdit}
-            className="w-full border border-gray-300 rounded-lg px-3 py-1.5 text-sm text-gray-900"
+            className="w-24 shrink-0 border border-gray-300 rounded-md px-2 py-1 text-xs text-gray-900"
           />
-        </div>
-
-        <div className="mb-2">
-          <label className="text-xs text-gray-500 mb-1 block">Pitch type (optional)</label>
-          <div className="grid grid-cols-6 gap-1">
+          <div className="flex-1 grid grid-cols-6 gap-0.5">
             {OPP_PITCH_TYPES.map(pt => (
               <button
                 key={pt.value}
                 onClick={() => setPitchType(pitchType === pt.value ? null : pt.value)}
-                className={`py-1.5 rounded-lg text-xs font-medium ${pitchType === pt.value ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}`}
+                className={`py-1.5 rounded-md text-[10px] font-medium ${pitchType === pt.value ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-700'}`}
               >
                 {pt.label}
               </button>
@@ -113,22 +109,17 @@ export default function BattingPanel({ sessionId, inning, lineup, canEdit, isAut
           </div>
         </div>
 
-        <div className="mb-2 flex gap-3 items-start">
-          <div>
-            <label className="text-xs text-gray-500 mb-1 block">Zone {needsZone ? '' : '(n/a)'}</label>
-            <ZonePicker value={zone} onChange={setZone} />
+        {/* Zone + what the hitter did */}
+        <div className="flex gap-2 items-start mb-1.5">
+          <div className={`shrink-0 ${needsZone ? '' : 'opacity-30 pointer-events-none'}`}>
+            <ZonePicker value={zone} onChange={setZone} compact />
           </div>
-          <p className="text-[11px] text-gray-400 pt-5 leading-snug">Catcher&apos;s view.<br />Pick the closest zone.</p>
-        </div>
-
-        <div className="mb-2">
-          <label className="text-xs text-gray-500 mb-1 block">What the hitter did</label>
-          <div className="grid grid-cols-2 gap-1">
+          <div className="flex-1 grid grid-cols-2 gap-1">
             {BAT_OUTCOMES.map(o => (
               <button
                 key={o.value}
                 onClick={() => { setOutcome(o.value); if (o.value !== 'hit' && o.value !== 'out') setContact(null); }}
-                className={`py-2.5 rounded-lg text-sm font-medium ${outcome === o.value ? `${o.color} text-white` : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}`}
+                className={`py-1.5 rounded-md text-[11px] font-medium leading-tight ${outcome === o.value ? `${o.color} text-white` : 'bg-gray-100 text-gray-700'} ${o.value === 'hbp' ? 'col-span-2' : ''}`}
               >
                 {o.label}
               </button>
@@ -136,34 +127,26 @@ export default function BattingPanel({ sessionId, inning, lineup, canEdit, isAut
           </div>
         </div>
 
-        {isContact && (
-          <div className="mb-2">
-            <label className="text-xs text-gray-500 mb-1 block">Contact (optional)</label>
-            <div className="grid grid-cols-4 gap-1">
-              {CONTACT_TYPES.map(c => (
-                <button
-                  key={c.value}
-                  onClick={() => setContact(contact === c.value ? null : c.value)}
-                  className={`py-1.5 rounded-lg text-xs font-medium ${contact === c.value ? 'bg-purple-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}`}
-                >
-                  {c.label}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
+        {/* Contact type (optional, balls in play only) */}
+        <div className={`grid grid-cols-4 gap-1 mb-1.5 ${isContact ? '' : 'opacity-30 pointer-events-none'}`}>
+          {CONTACT_TYPES.map(c => (
+            <button
+              key={c.value}
+              onClick={() => setContact(contact === c.value ? null : c.value)}
+              className={`py-1 rounded-md text-[11px] font-medium ${contact === c.value && isContact ? 'bg-purple-600 text-white' : 'bg-gray-100 text-gray-700'}`}
+            >
+              {c.label}
+            </button>
+          ))}
+        </div>
 
-        {preview?.ended && (
-          <p className="text-xs text-gray-600 mb-2">Ends the at-bat: <span className="font-semibold">{endLabel[preview.ended]}</span>, next batter comes up.</p>
-        )}
-
-        <div className="flex gap-2">
+        <div className="flex gap-1">
           <button
             onClick={handleRecord}
             disabled={!canRecord}
-            className={`flex-1 py-3 rounded-lg font-bold text-base ${canRecord ? 'bg-blue-600 text-white hover:bg-blue-700' : 'bg-gray-300 text-gray-500 cursor-not-allowed'}`}
+            className={`flex-1 py-3 rounded-lg font-bold text-base leading-tight ${canRecord ? 'bg-blue-600 text-white active:bg-blue-700' : 'bg-gray-300 text-gray-500'}`}
           >
-            {isArchived ? 'Archived (view only)' : isAuthenticated ? 'Record Pitch' : 'Login to Record'}
+            {isArchived ? 'Archived' : !isAuthenticated ? 'Login to Record' : preview?.ended ? `Record · ${endLabel[preview.ended]}` : 'Record'}
           </button>
           <button
             onClick={handleUndo}

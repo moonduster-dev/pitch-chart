@@ -42,6 +42,7 @@ export default function ScoutingCard({ walked, gameLabelOf, currentSessionId }: 
   gameLabelOf: (sessionId: string) => string;
   currentSessionId: string;
 }) {
+  const [open, setOpen] = useState(false);
   const [showAtBats, setShowAtBats] = useState(false);
 
   const { atBats, outs, whiffs, hits } = useMemo(() => {
@@ -67,16 +68,42 @@ export default function ScoutingCard({ walked, gameLabelOf, currentSessionId }: 
 
   const finished = atBats.filter(ab => ab.result !== null);
   if (finished.length === 0 && whiffs.length === 0) {
-    return <p className="text-xs text-gray-400 mb-2 px-1">No history vs this hitter yet.</p>;
+    return <p className="text-[11px] text-gray-400 mb-1.5 px-1">No history vs this hitter yet.</p>;
   }
 
   const line = finished.map(ab => resultLabel[ab.result!]).join(', ');
 
+  // Collapsed: one line so the record buttons stay on screen. Tap to open.
+  if (!open) {
+    return (
+      <button
+        onClick={() => setOpen(true)}
+        className="w-full mb-1.5 flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2 py-1 overflow-hidden whitespace-nowrap"
+      >
+        <span className="text-[11px] font-bold text-amber-900 shrink-0">
+          {finished.length} AB · {finished.filter(ab => ab.result === 'hit').length} H
+        </span>
+        <span className="flex-1 min-w-0 flex gap-1 overflow-hidden">
+          {hits.slice(0, 2).map(({ tag }) => (
+            <span key={`h${tag}`} className="px-1 rounded text-[10px] font-semibold bg-red-600 text-white shrink-0">{tag}</span>
+          ))}
+          {outs.slice(0, 2).map(({ tag }) => (
+            <span key={`o${tag}`} className="px-1 rounded text-[10px] font-semibold bg-green-600 text-white shrink-0">{tag}</span>
+          ))}
+        </span>
+        <span className="pl-1 text-[11px] text-blue-700 shrink-0">more ▾</span>
+      </button>
+    );
+  }
+
   return (
-    <div className="mb-2 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2">
-      <div className="flex items-center justify-between mb-1">
+    <div className="mb-1.5 rounded-md border border-amber-200 bg-amber-50 px-2 py-1.5">
+      <div className="flex items-center justify-between mb-1 gap-2">
         <span className="text-xs font-bold text-amber-900">Scouting: {finished.length} prior AB{finished.length === 1 ? '' : 's'}{line ? ` (${line})` : ''}</span>
-        <button onClick={() => setShowAtBats(v => !v)} className="text-xs text-blue-700">{showAtBats ? 'Hide' : 'Pitch by pitch'}</button>
+        <div className="flex gap-3 shrink-0">
+          <button onClick={() => setShowAtBats(v => !v)} className="text-xs text-blue-700">{showAtBats ? 'Hide pitches' : 'Pitch by pitch'}</button>
+          <button onClick={() => setOpen(false)} className="text-xs text-blue-700">less ▴</button>
+        </div>
       </div>
 
       {hits.length > 0 && (

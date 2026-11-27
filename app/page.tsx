@@ -107,11 +107,11 @@ export default function PitchChart() {
 
   // Once pitches load for a resumed game, restore inning to last recorded
   useEffect(() => {
-    if (!sessionRestored && !pitchesLoading && activeSessionId !== null) {
+    // Wait until the list holds this game's pitches (not the previous query's results)
+    const loadedForThisGame = pitches.every(p => p.sessionId === activeSessionId);
+    if (!sessionRestored && !pitchesLoading && activeSessionId !== null && loadedForThisGame) {
       setSessionRestored(true);
-      if (pitches.length > 0) {
-        setInning(pitches[pitches.length - 1].inning);
-      }
+      setInning(pitches.length > 0 ? pitches[pitches.length - 1].inning : 1);
     }
   }, [sessionRestored, pitchesLoading, activeSessionId, pitches]);
 
@@ -501,83 +501,51 @@ export default function PitchChart() {
   }
 
   // ── Charting Screen ───────────────────────────────────────────────────────
+  // Laid out to fit an iPhone screen without scrolling; recent pitches sit below the Record button.
+  const isContactResult = result === 'bunt' || result === 'grounder' || result === 'flyball';
+  const chooseOutcome = (value: BallStrike) => {
+    setBallOrStrike(value);
+    // Strike three ends the at-bat: pre-select Strikeout so it's one less tap
+    const strikeThree = (value === 'called-strike' || value === 'swinging-strike') && oppCount.strikes === 2;
+    if (strikeThree) { setResult('strikeout'); setIsOut(true); }
+    else if (result === 'strikeout') { setResult('none'); setIsOut(null); }
+  };
+  const tap = 'rounded-md text-[11px] font-medium leading-tight transition-colors';
+  const off = 'bg-gray-100 text-gray-700 active:bg-gray-200';
+
   return (
-    <div className="bg-gray-100 p-2">
+    <div className="bg-gray-100 px-2 pt-1.5 pb-2">
       <div className="max-w-2xl mx-auto">
 
-        {/* Header */}
-        <div className="flex items-center justify-between mb-2">
-          <div>
-            <h1 className="text-lg font-bold text-gray-900 leading-tight">Pitch Chart</h1>
-            <p className="text-xs text-gray-500">
-              {activeSession?.opponent ? `vs ${activeSession.opponent}` : 'Practice'} · {activeSession?.date}
-              {isArchived && <span className="ml-1.5 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">Archived · {seasonOf(activeSession)}</span>}
-            </p>
+        {/* Top bar: game + nav */}
+        <div className="flex items-center gap-1.5 mb-1.5">
+          <div className="min-w-0 flex-1 text-sm font-bold text-gray-900 truncate leading-tight">
+            {activeSession?.opponent ? `vs ${activeSession.opponent}` : 'Practice'}{' '}
+            <span className="font-normal text-xs text-gray-500">{activeSession?.date}</span>
+            {isArchived && <span className="ml-1 px-1 rounded bg-amber-100 text-amber-800 text-[10px] font-medium">Archived</span>}
           </div>
-          <div className="flex gap-1.5">
-            <button
-              onClick={() => setActiveSessionId(null)}
-              className="px-3 py-1.5 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 text-sm"
-            >
-              Games
-            </button>
-            <Link href="/metrics" className="px-3 py-1.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm">
-              Metrics
-            </Link>
-          </div>
+          <button onClick={() => setActiveSessionId(null)} className="px-2.5 py-1 bg-gray-200 text-gray-700 rounded-md text-xs">Games</button>
+          <Link href="/metrics" className="px-2.5 py-1 bg-blue-600 text-white rounded-md text-xs">Metrics</Link>
         </div>
 
-        {/* We're pitching / We're batting */}
-        <div className="grid grid-cols-2 gap-1 bg-white rounded-lg shadow p-1 mb-2">
-          {(['pitching', 'batting'] as const).map(m => (
-            <button
-              key={m}
-              onClick={() => { setMode(m); setPicking(null); }}
-              className={`py-2 rounded-md text-sm font-bold transition-colors ${mode === m ? 'bg-gray-800 text-white' : 'text-gray-600 hover:bg-gray-100'}`}
-            >
-              {m === 'pitching' ? "We're Pitching" : "We're Batting"}
-            </button>
-          ))}
-        </div>
-
-        {/* Pitcher + Inning */}
-        <div className="bg-white rounded-lg shadow p-2.5 mb-2">
-          <div className={`grid gap-3 ${mode === 'pitching' ? 'grid-cols-2' : 'grid-cols-1'}`}>
-            {mode === 'pitching' && <div>
-              <label className="text-xs text-gray-500 mb-1 block">Pitcher</label>
-              <div className="flex gap-1.5">
-                {PITCHERS.map((p) => (
-                  <button
-                    key={p}
-                    onClick={() => setPitcher(p)}
-                    className={`flex-1 py-2 rounded-lg font-medium text-sm transition-colors ${
-                      pitcher === p ? 'bg-blue-600 text-white' : 'bg-gray-200 text-gray-700 hover:bg-gray-300'
-                    }`}
-                  >
-                    {p}
-                  </button>
-                ))}
-              </div>
-            </div>}
-            <div>
-              <label className="text-xs text-gray-500 mb-1 block">Inning</label>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => setInning(Math.max(1, inning - 1))}
-                  className="w-8 h-8 rounded-full bg-gray-200 text-xl font-bold hover:bg-gray-300 flex items-center justify-center"
-                >
-                  -
-                </button>
-                <span className="text-2xl font-bold text-gray-900 w-8 text-center">{inning}</span>
-                <button
-                  onClick={() => setInning(inning + 1)}
-                  className="w-8 h-8 rounded-full bg-gray-200 text-xl font-bold hover:bg-gray-300 flex items-center justify-center"
-                >
-                  +
-                </button>
-                {mode === 'pitching' && <span className="text-xs text-gray-500">{currentInningPitches.length}p</span>}
-              </div>
-            </div>
+        {/* Mode + inning */}
+        <div className="flex items-stretch gap-1.5 mb-1.5">
+          <div className="flex-1 grid grid-cols-2 gap-0.5 bg-white rounded-lg shadow p-0.5">
+            {(['pitching', 'batting'] as const).map(m => (
+              <button
+                key={m}
+                onClick={() => { setMode(m); setPicking(null); }}
+                className={`py-1.5 rounded-md text-xs font-bold transition-colors ${mode === m ? 'bg-gray-800 text-white' : 'text-gray-600'}`}
+              >
+                {m === 'pitching' ? "We're Pitching" : "We're Batting"}
+              </button>
+            ))}
+          </div>
+          <div className="flex items-center gap-1 bg-white rounded-lg shadow px-1.5">
+            <span className="text-[10px] text-gray-500">Inn</span>
+            <button onClick={() => setInning(Math.max(1, inning - 1))} className="w-7 h-7 rounded-full bg-gray-200 font-bold" aria-label="Previous inning">-</button>
+            <span className="text-lg font-bold text-gray-900 w-5 text-center">{inning}</span>
+            <button onClick={() => setInning(inning + 1)} className="w-7 h-7 rounded-full bg-gray-200 font-bold" aria-label="Next inning">+</button>
           </div>
         </div>
 
@@ -593,30 +561,26 @@ export default function PitchChart() {
           />
         ) : <>
 
-        {/* Stats */}
-        <div className="bg-white rounded-lg shadow p-2.5 mb-2">
-          <div className="grid grid-cols-4 gap-2 text-center">
-            <div>
-              <div className="text-xl font-bold text-gray-900">{sessionStats.totalPitches}</div>
-              <div className="text-xs text-gray-500">Pitches</div>
-            </div>
-            <div>
-              <div className="text-xl font-bold text-green-600">{sessionStats.strikeRate}%</div>
-              <div className="text-xs text-gray-500">Strikes</div>
-            </div>
-            <div>
-              <div className="text-xl font-bold text-blue-600">{sessionStats.executionRate}%</div>
-              <div className="text-xs text-gray-500">Correct</div>
-            </div>
-            <div>
-              <div className="text-xl font-bold text-purple-600">{sessionStats.outs}</div>
-              <div className="text-xs text-gray-500">Outs</div>
+        <div className="bg-white rounded-lg shadow p-2 mb-2">
+
+          {/* Pitcher + live stats */}
+          <div className="flex items-center gap-1 mb-1.5">
+            {PITCHERS.map(p => (
+              <button
+                key={p}
+                onClick={() => setPitcher(p)}
+                className={`px-2.5 py-1 rounded-md text-xs font-semibold ${pitcher === p ? 'bg-blue-600 text-white' : 'bg-gray-200 text-gray-700'}`}
+              >
+                {p}
+              </button>
+            ))}
+            <div className="ml-auto flex gap-2 text-[11px] text-gray-600 whitespace-nowrap">
+              <span><b className="text-gray-900">{sessionStats.totalPitches}</b>p</span>
+              <span><b className="text-green-700">{sessionStats.strikeRate}%</b> K</span>
+              <span><b className="text-blue-700">{sessionStats.executionRate}%</b> ✓</span>
+              <span><b className="text-purple-700">{sessionStats.outs}</b> out</span>
             </div>
           </div>
-        </div>
-
-        {/* Record Pitch */}
-        <div className="bg-white rounded-lg shadow p-2.5 mb-2">
 
           <BatterBar
             lineup={oppLineup}
@@ -631,147 +595,97 @@ export default function PitchChart() {
             <ScoutingCard walked={scoutingWalked} gameLabelOf={gameLabelOf} currentSessionId={activeSessionId} />
           )}
 
-          {/* Pitch Type + Location side by side */}
-          <div className="mb-2 flex gap-2 items-start">
-          <div className="flex-1 min-w-0">
-            <label className="text-xs text-gray-500 mb-1 block">Pitch Called</label>
-            <div className="space-y-1.5">
-              {PITCH_TYPE_GROUPS.map((group) => (
-                <div key={group.label}>
-                  <div className="text-xs text-gray-400 mb-0.5">{group.label}</div>
-                  <div className="flex flex-wrap gap-1">
-                    {group.pitches.map((pt) => (
-                      <button
-                        key={pt.value}
-                        onClick={() => setSelectedPitchType(pt.value)}
-                        className={`w-10 py-1.5 rounded-lg text-sm font-bold transition-colors ${
-                          selectedPitchType === pt.value
-                            ? 'bg-blue-600 text-white'
-                            : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                        }`}
-                      >
-                        {pt.label}
-                      </button>
-                    ))}
-                  </div>
+          {/* Pitch called (the codes already name the pitch, so no group labels) + zone */}
+          <div className="flex gap-2 items-start mb-1.5">
+            <div className="flex-1 min-w-0 space-y-1">
+              {PITCH_TYPE_GROUPS.map(group => (
+                <div key={group.label} className="flex flex-wrap gap-0.5">
+                  {group.pitches.map(pt => (
+                    <button
+                      key={pt.value}
+                      onClick={() => setSelectedPitchType(pt.value)}
+                      className={`w-7 h-8 rounded-md text-[11px] font-bold transition-colors ${
+                        selectedPitchType === pt.value ? 'bg-blue-600 text-white' : off
+                      }`}
+                    >
+                      {pt.label}
+                    </button>
+                  ))}
                 </div>
               ))}
             </div>
+            <div className="shrink-0">
+              <ZonePicker value={zone} onChange={setZone} compact />
+            </div>
           </div>
 
-          {/* Location */}
-          <div className="shrink-0">
-            <label className="text-xs text-gray-500 mb-1 block">Zone thrown</label>
-            <ZonePicker value={zone} onChange={setZone} />
-            <p className="text-[10px] text-gray-400 mt-0.5 text-center">Catcher&apos;s view</p>
-          </div>
+          {/* Execution */}
+          <div className="grid grid-cols-3 gap-1 mb-1">
+            {EXECUTION_OPTIONS.map(opt => (
+              <button key={opt.value} onClick={() => setExecution(opt.value)} className={`${tap} py-1 ${execution === opt.value ? opt.on : off}`}>
+                {opt.label}
+              </button>
+            ))}
           </div>
 
-          {/* Correct + Ball/Strike side by side */}
-          <div className="grid grid-cols-2 gap-2 mb-2">
-            <div>
-              <label className="text-xs text-gray-500 mb-1 block">Execution</label>
-              <div className="flex flex-col gap-1">
-                {EXECUTION_OPTIONS.map(opt => (
-                  <button
-                    key={opt.value}
-                    onClick={() => setExecution(opt.value)}
-                    className={`py-1.5 px-1 rounded-lg text-xs font-medium transition-colors ${
-                      execution === opt.value ? opt.on : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div>
-              <label className="text-xs text-gray-500 mb-1 block">Outcome</label>
-              <div className="grid grid-cols-2 gap-1">
-                {BALL_STRIKE_OPTIONS.map((opt) => (
-                  <button
-                    key={opt.value}
-                    onClick={() => setBallOrStrike(opt.value)}
-                    className={`py-2 rounded-lg text-xs font-medium transition-colors ${
-                      ballOrStrike === opt.value
-                        ? opt.value === 'ball' ? 'bg-yellow-500 text-white' : 'bg-green-600 text-white'
-                        : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-            </div>
+          {/* Outcome */}
+          <div className="grid grid-cols-4 gap-1 mb-1">
+            {BALL_STRIKE_OPTIONS.map(opt => (
+              <button
+                key={opt.value}
+                onClick={() => chooseOutcome(opt.value)}
+                className={`${tap} py-1 ${ballOrStrike === opt.value ? (opt.value === 'ball' ? 'bg-yellow-500 text-white' : 'bg-green-600 text-white') : off}`}
+              >
+                {opt.label}
+              </button>
+            ))}
           </div>
 
           {/* Result */}
-          <div className="mb-2">
-            <label className="text-xs text-gray-500 mb-1 block">Result</label>
-            <div className="grid grid-cols-3 gap-1.5">
-              {RESULTS.map((r) => (
-                <button
-                  key={r.value}
-                  onClick={() => {
-                    setResult(r.value);
-                    if (r.value === 'none') setIsOut(null);
-                    else if (r.value === 'strikeout') setIsOut(true);
-                    else setIsOut(null);
-                  }}
-                  className={`py-2 px-2 rounded-lg text-xs font-medium transition-colors ${
-                    result === r.value
-                      ? 'bg-purple-600 text-white'
-                      : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                  }`}
-                >
-                  {r.label}
-                </button>
-              ))}
-            </div>
+          <div className="grid grid-cols-5 gap-1 mb-1.5">
+            {RESULTS.map(r => (
+              <button
+                key={r.value}
+                onClick={() => {
+                  setResult(r.value);
+                  setIsOut(r.value === 'strikeout' ? true : null);
+                }}
+                className={`${tap} py-1 ${result === r.value ? 'bg-purple-600 text-white' : off}`}
+              >
+                {r.label}
+              </button>
+            ))}
           </div>
 
-          {/* Out? (not needed for strikeout — always an out) */}
-          {(result === 'bunt' || result === 'grounder' || result === 'flyball') && (
-            <div className="mb-2">
-              <label className="text-xs text-gray-500 mb-1 block">Out?</label>
-              <div className="flex gap-1.5">
-                <button
-                  onClick={() => setIsOut(true)}
-                  className={`flex-1 py-2 rounded-lg text-sm font-medium transition-colors ${
-                    isOut === true ? 'bg-green-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                  }`}
-                >
-                  Out
-                </button>
-                <button
-                  onClick={() => setIsOut(false)}
-                  className={`flex-1 py-2 rounded-lg text-sm font-medium transition-colors ${
-                    isOut === false ? 'bg-red-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                  }`}
-                >
-                  Safe / Hit
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* Record + Undo */}
-          <div className="flex gap-2">
+          {/* Out / Safe (only for balls in play) + Record + Undo */}
+          <div className="flex gap-1">
+            <button
+              onClick={() => setIsOut(true)}
+              disabled={!isContactResult}
+              className={`w-12 rounded-md text-xs font-semibold ${isOut === true && isContactResult ? 'bg-green-600 text-white' : off} disabled:opacity-30`}
+            >
+              Out
+            </button>
+            <button
+              onClick={() => setIsOut(false)}
+              disabled={!isContactResult}
+              className={`w-12 rounded-md text-xs font-semibold leading-tight ${isOut === false && isContactResult ? 'bg-red-600 text-white' : off} disabled:opacity-30`}
+            >
+              Safe/ Hit
+            </button>
             <button
               onClick={handleRecordPitch}
               disabled={!canRecord || !canEdit}
               className={`flex-1 py-3 rounded-lg font-bold text-base transition-colors ${
-                canRecord && canEdit
-                  ? 'bg-blue-600 text-white hover:bg-blue-700'
-                  : 'bg-gray-300 text-gray-500 cursor-not-allowed'
+                canRecord && canEdit ? 'bg-blue-600 text-white active:bg-blue-700' : 'bg-gray-300 text-gray-500'
               }`}
             >
-              {isArchived ? 'Archived (view only)' : isAuthenticated ? 'Record Pitch' : 'Login to Record'}
+              {isArchived ? 'Archived' : isAuthenticated ? 'Record' : 'Login to Record'}
             </button>
             <button
               onClick={handleUndo}
               disabled={!canEdit || currentPitcherPitches.length === 0}
-              className="px-4 py-3 rounded-lg font-medium bg-gray-200 text-gray-700 hover:bg-gray-300 disabled:opacity-50 text-sm"
+              className="px-3 rounded-lg font-medium bg-gray-200 text-gray-700 disabled:opacity-50 text-xs"
             >
               Undo
             </button>
@@ -780,7 +694,7 @@ export default function PitchChart() {
 
         {/* Recent Pitches */}
         <div className="bg-white rounded-lg shadow p-2.5">
-          <h2 className="text-xs font-medium text-gray-700 mb-1.5">Recent Pitches — Inning {inning}</h2>
+          <h2 className="text-xs font-medium text-gray-700 mb-1.5">Recent Pitches — Inning {inning} · {currentInningPitches.length}p</h2>
           {currentInningPitches.length === 0 ? (
             <p className="text-gray-400 text-xs">No pitches this inning</p>
           ) : (

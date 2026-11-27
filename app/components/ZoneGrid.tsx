@@ -7,7 +7,7 @@ const fmtAvg = (a: number) => a.toFixed(3).replace(/^0/, '');
 
 // Frames a zone grid with vertical batter's box labels on each side.
 function BatterBoxes({ children, small = false }: { children: React.ReactNode; small?: boolean }) {
-  const label = `${small ? 'text-[9px]' : 'text-[10px]'} font-semibold uppercase tracking-wide text-gray-500 whitespace-nowrap`;
+  const label = `${small ? 'text-[8px]' : 'text-[10px]'} font-semibold uppercase tracking-wide text-gray-500 whitespace-nowrap`;
   return (
     <div className="flex items-stretch gap-1">
       <span className={`${label} rotate-180 text-center`} style={{ writingMode: 'vertical-rl' }}>Left Batter Box</span>
@@ -54,16 +54,16 @@ export function ZoneHeatMap({ cells }: { cells: Record<Zone, ZoneHitting> }) {
 }
 
 // Tap pad in ZONES order (5 MH 6 / 3 MM 4 / 1 ML 2), catcher's view.
-export function ZonePicker({ value, onChange }: { value: Zone | null; onChange: (z: Zone) => void }) {
+export function ZonePicker({ value, onChange, compact = false }: { value: Zone | null; onChange: (z: Zone) => void; compact?: boolean }) {
   return (
     <BatterBoxes small>
-      <div className="grid grid-cols-3 gap-1 w-28 border-2 border-gray-800 rounded p-1 bg-gray-50">
+      <div className={`grid grid-cols-3 gap-1 border-2 border-gray-800 rounded p-1 bg-gray-50 ${compact ? 'w-[5.5rem]' : 'w-28'}`}>
         {ZONES.map(z => (
           <button
             key={z}
             onClick={() => onChange(z)}
             aria-label={`Zone ${z}`}
-            className={`h-10 rounded transition-colors ${
+            className={`${compact ? 'h-9' : 'h-10'} rounded transition-colors ${
               value === z ? 'bg-blue-600' : 'bg-white hover:bg-gray-200 border border-gray-200'
             }`}
           />
