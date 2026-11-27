@@ -7,6 +7,18 @@ export type PitchType =
   | 'R3' | 'R4' | 'R5' | 'R6' | 'RH'
   | 'D1' | 'D2' | 'D3' | 'D4' | 'DD';
 
+export type Execution = 'right' | 'wrong-zone' | 'wrong-pitch';
+
+export const EXECUTION_OPTIONS: { value: Execution; label: string; short: string; on: string; badge: string }[] = [
+  { value: 'right', label: 'Right pitch, right zone', short: '✓', on: 'bg-green-600 text-white', badge: 'bg-green-100 text-green-700' },
+  { value: 'wrong-zone', label: 'Right pitch, wrong zone', short: 'Zone', on: 'bg-amber-500 text-white', badge: 'bg-amber-100 text-amber-800' },
+  { value: 'wrong-pitch', label: 'Wrong pitch', short: '✗', on: 'bg-red-600 text-white', badge: 'bg-red-100 text-red-700' },
+];
+
+// Older pitches only have correctPitch; treat "not correct" as unknown-which, shown as wrong pitch.
+export const executionOf = (p: { correctPitch: boolean; execution?: Execution }): Execution =>
+  p.execution ?? (p.correctPitch ? 'right' : 'wrong-pitch');
+
 export type BallStrike = 'called-strike' | 'swinging-strike' | 'foul' | 'ball';
 
 export type PitchResult = 'none' | 'bunt' | 'grounder' | 'flyball' | 'strikeout';
@@ -17,7 +29,8 @@ export interface Pitch {
   pitcher: Pitcher;
   inning: number;
   pitchType: PitchType;
-  correctPitch: boolean;
+  correctPitch: boolean; // right pitch AND right zone (kept for older pitches and existing stats)
+  execution?: Execution;
   ballOrStrike: BallStrike;
   result: PitchResult;
   isOut: boolean;

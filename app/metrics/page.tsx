@@ -3,7 +3,7 @@
 import { useState, useMemo, useEffect } from 'react';
 import { collection, query, getDocs, orderBy } from 'firebase/firestore';
 import { db } from '../lib/firebase';
-import { Pitch, Session, BattingPitch, Pitcher, PitchType, Zone, ZONES, PITCH_TYPES, PITCH_TYPE_GROUPS, PITCHERS, RESULTS, CURRENT_SEASON, seasonOf, listSeasons } from '../lib/types';
+import { Pitch, Session, BattingPitch, Pitcher, PitchType, Zone, ZONES, EXECUTION_OPTIONS, executionOf, PITCH_TYPES, PITCH_TYPE_GROUPS, PITCHERS, RESULTS, CURRENT_SEASON, seasonOf, listSeasons } from '../lib/types';
 import { ZoneMap, ZoneCell } from '../components/ZoneGrid';
 import HittersView from './HittersView';
 import { isDemo, demoPitches, demoSessions, demoBattingPitches } from '../lib/demo';
@@ -39,6 +39,8 @@ interface PitchStats {
   foulRate: number;
   whiffRate: number;
   executionRate: number;
+  wrongZone: number;
+  wrongZoneRate: number;
   outRate: number;
 }
 
@@ -63,6 +65,7 @@ function PitchTypeTable({ stats }: { stats: Record<PitchType, PitchStats> }) {
             <th className="text-center py-1.5 px-2">Strike %</th>
             <th className="text-center py-1.5 px-2">Whiff %</th>
             <th className="text-center py-1.5 px-2">Correct %</th>
+            <th className="text-center py-1.5 px-2">Wrong Zone %</th>
             <th className="text-center py-1.5 px-2">Contact</th>
             <th className="text-center py-1.5 px-2">Out %</th>
           </tr>
@@ -82,6 +85,9 @@ function PitchTypeTable({ stats }: { stats: Record<PitchType, PitchStats> }) {
                 </td>
                 <td className="text-center py-1.5 px-2">
                   <span className={ps.executionRate >= 80 ? 'text-blue-600 font-medium' : ''}>{ps.executionRate}%</span>
+                </td>
+                <td className="text-center py-1.5 px-2">
+                  <span className={ps.wrongZoneRate >= 25 ? 'text-amber-600 font-medium' : ''}>{ps.wrongZone > 0 ? `${ps.wrongZoneRate}%` : '—'}</span>
                 </td>
                 <td className="text-center py-1.5 px-2">{ps.contact}</td>
                 <td className="text-center py-1.5 px-2">
@@ -144,7 +150,8 @@ export default function MetricsPage() {
 
   const calculateStats = (pitchList: Pitch[]): PitchStats => {
     const total = pitchList.length;
-    if (total === 0) return { total: 0, strikes: 0, calledStrikes: 0, swingingStrikes: 0, fouls: 0, correct: 0, contact: 0, outs: 0, strikeRate: 0, calledStrikeRate: 0, swingingStrikeRate: 0, foulRate: 0, whiffRate: 0, executionRate: 0, outRate: 0 };
+    if (total === 0) return { total: 0, strikes: 0, calledStrikes: 0, swingingStrikes: 0, fouls: 0, correct: 0, contact: 0, outs: 0, strikeRate: 0, calledStrikeRate: 0, swingingStrikeRate: 0, foulRate: 0, whiffRate: 0, executionRate: 0, wrongZone: 0, wrongZoneRate: 0, outRate: 0 };
+    const wrongZone = pitchList.filter(p => p.execution === 'wrong-zone').length;
     const strikes = pitchList.filter(p => p.ballOrStrike !== 'ball').length;
     const calledStrikes = pitchList.filter(p => p.ballOrStrike === 'called-strike').length;
     const swingingStrikes = pitchList.filter(p => p.ballOrStrike === 'swinging-strike').length;
@@ -162,13 +169,15 @@ export default function MetricsPage() {
       foulRate: Math.round((fouls / total) * 100),
       whiffRate: totalSwings > 0 ? Math.round((swingingStrikes / totalSwings) * 100) : 0,
       executionRate: Math.round((correct / total) * 100),
+      wrongZone,
+      wrongZoneRate: Math.round((wrongZone / total) * 100),
       outRate: contact > 0 ? Math.round((contactPitches.filter(p => p.isOut).length / contact) * 100) : 0,
     };
   };
 
   const handleExportCSV = () => {
     const sessionMap = new Map(sessions.map(s => [s.id, s]));
-    const headers = ['Date', 'Opponent', 'Pitcher', 'Inning', 'Batter #', 'Batter', 'Pitch Type', 'Zone', 'Correct', 'Ball/Strike', 'Result', 'Out'];
+    const headers = ['Date', 'Opponent', 'Pitcher', 'Inning', 'Batter #', 'Batter', 'Pitch Type', 'Zone', 'Execution', 'Ball/Strike', 'Result', 'Out'];
     const rows = filteredPitches.map(pitch => {
       const session = sessionMap.get(pitch.sessionId);
       return [
@@ -180,7 +189,7 @@ export default function MetricsPage() {
         pitch.batterName ?? '',
         PITCH_TYPES.find(pt => pt.value === pitch.pitchType)?.label ?? pitch.pitchType,
         pitch.zone ?? '',
-        pitch.correctPitch ? 'Yes' : 'No',
+        EXECUTION_OPTIONS.find(o => o.value === executionOf(pitch))!.label.replace(',', ' /'),
         pitch.ballOrStrike,
         RESULTS.find(r => r.value === pitch.result)?.label ?? pitch.result,
         pitch.isOut ? 'Yes' : 'No',

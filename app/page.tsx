@@ -5,7 +5,7 @@ import { collection, query, where, getDocs, deleteDoc, doc, updateDoc } from 'fi
 import { signInWithEmailAndPassword, signOut, onAuthStateChanged } from 'firebase/auth';
 import { db, auth } from './lib/firebase';
 import { useFirestoreCollection } from './hooks/useFirestore';
-import { Pitch, Session, Player, LineupSpot, Zone, zoneTag, Pitcher, PitchType, BallStrike, PitchResult, PITCH_TYPES, PITCH_TYPE_GROUPS, PITCHERS, RESULTS, BALL_STRIKE_OPTIONS, CURRENT_SEASON, seasonOf, listSeasons } from './lib/types';
+import { Pitch, Session, Player, LineupSpot, Zone, zoneTag, Execution, EXECUTION_OPTIONS, executionOf, Pitcher, PitchType, BallStrike, PitchResult, PITCH_TYPES, PITCH_TYPE_GROUPS, PITCHERS, RESULTS, BALL_STRIKE_OPTIONS, CURRENT_SEASON, seasonOf, listSeasons } from './lib/types';
 import { walkPitches, walkByGame, kindOfPitch, nextSpot, batterFields, batterUpdate, batterKey, spotLabel } from './lib/atbat';
 import ScoutingCard from './components/ScoutingCard';
 import { isDemo, demoStore, demoPitches } from './lib/demo';
@@ -73,7 +73,7 @@ export default function PitchChart() {
 
   // Current pitch being recorded
   const [selectedPitchType, setSelectedPitchType] = useState<PitchType | null>(null);
-  const [correctPitch, setCorrectPitch] = useState<boolean | null>(null);
+  const [execution, setExecution] = useState<Execution | null>(null);
   const [ballOrStrike, setBallOrStrike] = useState<BallStrike | null>(null);
   const [result, setResult] = useState<PitchResult>('none');
   const [isOut, setIsOut] = useState<boolean | null>(null);
@@ -126,7 +126,7 @@ export default function PitchChart() {
 
   const resetForm = () => {
     setSelectedPitchType(null);
-    setCorrectPitch(null);
+    setExecution(null);
     setBallOrStrike(null);
     setResult('none');
     setIsOut(null);
@@ -136,7 +136,7 @@ export default function PitchChart() {
   const canRecord =
     selectedPitchType !== null &&
     zone !== null &&
-    correctPitch !== null &&
+    execution !== null &&
     ballOrStrike !== null &&
     (result === 'none' || isOut !== null);
 
@@ -230,7 +230,8 @@ export default function PitchChart() {
       pitcher,
       inning,
       pitchType: selectedPitchType!,
-      correctPitch: correctPitch!,
+      correctPitch: execution === 'right',
+      execution: execution!,
       ballOrStrike: ballOrStrike!,
       result,
       isOut: result === 'none' ? false : isOut!,
@@ -669,24 +670,19 @@ export default function PitchChart() {
           {/* Correct + Ball/Strike side by side */}
           <div className="grid grid-cols-2 gap-2 mb-2">
             <div>
-              <label className="text-xs text-gray-500 mb-1 block">Right pitch, right zone?</label>
-              <div className="flex gap-1.5">
-                <button
-                  onClick={() => setCorrectPitch(true)}
-                  className={`flex-1 py-2 rounded-lg text-sm font-medium transition-colors ${
-                    correctPitch === true ? 'bg-green-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                  }`}
-                >
-                  Yes
-                </button>
-                <button
-                  onClick={() => setCorrectPitch(false)}
-                  className={`flex-1 py-2 rounded-lg text-sm font-medium transition-colors ${
-                    correctPitch === false ? 'bg-red-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                  }`}
-                >
-                  No
-                </button>
+              <label className="text-xs text-gray-500 mb-1 block">Execution</label>
+              <div className="flex flex-col gap-1">
+                {EXECUTION_OPTIONS.map(opt => (
+                  <button
+                    key={opt.value}
+                    onClick={() => setExecution(opt.value)}
+                    className={`py-1.5 px-1 rounded-lg text-xs font-medium transition-colors ${
+                      execution === opt.value ? opt.on : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
               </div>
             </div>
             <div>
@@ -810,9 +806,9 @@ export default function PitchChart() {
                       {PITCH_TYPES.find(pt => pt.value === pitch.pitchType)?.label}
                     </span>
                     <span className={`px-1.5 py-0.5 rounded ${
-                      pitch.correctPitch ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'
+                      EXECUTION_OPTIONS.find(o => o.value === executionOf(pitch))!.badge
                     }`}>
-                      {pitch.correctPitch ? '✓' : '✗'}
+                      {EXECUTION_OPTIONS.find(o => o.value === executionOf(pitch))!.short}
                     </span>
                     <span className={`px-1.5 py-0.5 rounded ${
                       pitch.ballOrStrike !== 'ball' ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700'

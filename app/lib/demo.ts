@@ -186,7 +186,7 @@ function generate(): Record<string, Doc[]> {
           const result: PitchResult = ended === 'k' ? 'strikeout' : inPlay ? pick(['grounder', 'grounder', 'flyball', 'bunt'] as const) : 'none';
           pitches.push({
             id: `demo-p-${nextId++}`, sessionId, pitcher, inning, pitchType: type, zone,
-            correctPitch: r() < 0.78,
+            ...(() => { const x = r(); const execution = x < 0.7 ? 'right' : x < 0.88 ? 'wrong-zone' : 'wrong-pitch'; return { execution, correctPitch: execution === 'right' }; })(),
             ballOrStrike: kind === 'ball' ? 'ball' : kind === 'called' ? 'called-strike' : kind === 'swinging' ? 'swinging-strike' : 'foul',
             result, isOut: ended === 'k' || kind === 'out',
             batterName: h.name, batterNumber: h.number, lineupSpot: spot, timestamp: tick(),
