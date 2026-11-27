@@ -126,6 +126,7 @@ export interface BattingPitch {
   pitchType?: OppPitchType;
   outcome: BatOutcome;
   contact?: ContactType;
+  foulBunt?: boolean; // foul bunt with 2 strikes = strikeout
   zone?: Zone;
   batterName?: string;
   batterNumber?: string;

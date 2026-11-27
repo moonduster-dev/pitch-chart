@@ -18,6 +18,7 @@ export const kindOfPitch = (p: Pitch): PitchKind => {
 };
 
 export const kindOfBattingPitch = (p: BattingPitch): PitchKind => {
+  if (p.outcome === 'foul' && p.foulBunt) return 'k';
   switch (p.outcome) {
     case 'swing-miss': return 'swinging';
     case 'called-strike': return 'called';

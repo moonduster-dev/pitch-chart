@@ -259,9 +259,10 @@ export default function PitchChart() {
     resetForm();
   };
 
+  // Undo removes the most recent pitch in this game, whichever pitcher threw it
+  const lastPitch = pitches[pitches.length - 1];
   const handleUndo = async () => {
-    if (canEdit && currentPitcherPitches.length > 0) {
-      const lastPitch = currentPitcherPitches[currentPitcherPitches.length - 1];
+    if (canEdit && lastPitch) {
       await remove(lastPitch.id);
       setManualOppSpot(null);
     }
@@ -707,10 +708,16 @@ export default function PitchChart() {
             </button>
             <button
               onClick={handleUndo}
-              disabled={!canEdit || currentPitcherPitches.length === 0}
-              className="px-4 md:px-6 rounded-lg font-medium bg-gray-200 text-gray-700 disabled:opacity-50 text-xs md:text-sm"
+              disabled={!canEdit || !lastPitch}
+              className="px-3 md:px-6 rounded-lg font-medium bg-gray-200 text-gray-700 disabled:opacity-50 text-xs md:text-sm leading-tight"
+              title={lastPitch ? `Delete the last pitch: ${lastPitch.pitcher} ${lastPitch.pitchType}` : undefined}
             >
               Undo
+              {lastPitch && (
+                <span className="block text-[10px] md:text-xs text-gray-500 font-normal">
+                  {lastPitch.pitcher !== pitcher ? `${lastPitch.pitcher[0]}. ` : ''}{lastPitch.pitchType}
+                </span>
+              )}
             </button>
           </div>
         </div>

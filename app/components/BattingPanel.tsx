@@ -3,6 +3,17 @@
 import { useState, useMemo } from 'react';
 import { useFirestoreCollection } from '../hooks/useFirestore';
 import { BattingPitch, LineupSpot, OppPitchType, BatOutcome, ContactType, Zone, zoneTag, OPP_PITCH_TYPES, BAT_OUTCOMES, CONTACT_TYPES } from '../lib/types';
+
+// What the pitch did, same choices as the pitching side. In Play is stored as outcome 'hit' or 'out'.
+type BatChoice = 'ball' | 'called-strike' | 'swing-miss' | 'foul' | 'in-play' | 'hbp';
+const BAT_CHOICES: { value: BatChoice; label: string; on: string }[] = [
+  { value: 'ball', label: 'Ball', on: 'bg-sky-600 text-white' },
+  { value: 'called-strike', label: 'Called Strike', on: 'bg-red-600 text-white' },
+  { value: 'swing-miss', label: 'Swinging Strike', on: 'bg-orange-500 text-white' },
+  { value: 'foul', label: 'Foul', on: 'bg-yellow-500 text-white' },
+  { value: 'in-play', label: 'In Play', on: 'bg-purple-600 text-white' },
+  { value: 'hbp', label: 'HBP', on: 'bg-gray-700 text-white' },
+];
 import { ZonePicker } from './ZoneGrid';
 import { walkPitches, kindOfBattingPitch, nextSpot, batterFields, batterUpdate, spotLabel, step, byTime, hitterLines } from '../lib/atbat';
 import BatterBar, { BatterPicker } from './BatterBar';
@@ -32,17 +43,34 @@ export default function BattingPanel({ sessionId, inning, lineup, canEdit, isAut
   const [editedOppPitcher, setOppPitcher] = useState<string | null>(null);
   const oppPitcher = editedOppPitcher ?? pitches[pitches.length - 1]?.oppPitcher ?? '';
   const [pitchType, setPitchType] = useState<OppPitchType | null>(null);
-  const [outcome, setOutcome] = useState<BatOutcome | null>(null);
-  const [contact, setContact] = useState<ContactType | null>(null);
+  const [choice, setChoice] = useState<BatChoice | null>(null);
+  const [contact, setContact] = useState<ContactType | null>(null); // in play only
+  const [isOut, setIsOut] = useState<boolean | null>(null);        // in play only
+  const [foulBunt, setFoulBunt] = useState(false);                  // foul with 2 strikes
   const [zone, setZone] = useState<Zone | null>(null);
   const [picking, setPicking] = useState<'current' | string | null>(null); // 'current' or a pitch id to re-assign
 
   const inningPitches = useMemo(() => walked.filter(w => w.pitch.inning === inning), [walked, inning]);
   const gameLines = useMemo(() => hitterLines(walked), [walked]);
 
-  const isContact = outcome === 'hit' || outcome === 'out';
-  const needsZone = outcome !== 'hbp';
-  const canRecord = canEdit && outcome !== null && (!needsZone || zone !== null);
+  // Same rules as the pitching side: strikes 3 and ball 4 come from the count; a foul bunt with
+  // 2 strikes is a strikeout; in play needs contact type + out/safe; HBP needs no zone.
+  const twoStrikes = count.strikes === 2;
+  const inPlay = choice === 'in-play';
+  const foulBuntAllowed = choice === 'foul' && twoStrikes;
+  const outcome: BatOutcome | null =
+    choice === null ? null
+    : inPlay ? (isOut === null ? null : isOut ? 'out' : 'hit')
+    : choice;
+  const needsZone = choice !== 'hbp';
+  const inPlayIncomplete = inPlay && (contact === null || isOut === null);
+  const canRecord = canEdit && outcome !== null && !inPlayIncomplete && (!needsZone || zone !== null);
+
+  const choose = (value: BatChoice) => {
+    setChoice(value);
+    if (value !== 'in-play') { setContact(null); setIsOut(null); }
+    if (value !== 'foul') setFoulBunt(false);
+  };
 
   const handleRecord = async () => {
     if (!canRecord) return;
@@ -53,15 +81,18 @@ export default function BattingPanel({ sessionId, inning, lineup, canEdit, isAut
       timestamp: new Date(),
       ...(oppPitcher.trim() ? { oppPitcher: oppPitcher.trim() } : {}),
       ...(pitchType ? { pitchType } : {}),
-      ...(isContact && contact ? { contact } : {}),
+      ...(inPlay && contact ? { contact } : {}),
+      ...(foulBuntAllowed && foulBunt ? { foulBunt: true } : {}),
       ...(needsZone && zone ? { zone } : {}),
       ...batterFields(lineup, spot),
     } as Omit<BattingPitch, 'id'>);
     setManualSpot(null);
     setZone(null);
     setPitchType(null);
-    setOutcome(null);
+    setChoice(null);
     setContact(null);
+    setIsOut(null);
+    setFoulBunt(false);
   };
 
   const handleUndo = async () => {
@@ -72,7 +103,9 @@ export default function BattingPanel({ sessionId, inning, lineup, canEdit, isAut
     }
   };
 
-  const preview = outcome ? step(count, outcome === 'swing-miss' ? 'swinging' : outcome === 'called-strike' ? 'called' : outcome) : null;
+  const preview = outcome && !inPlayIncomplete
+    ? step(count, kindOfBattingPitch({ outcome, ...(foulBuntAllowed && foulBunt ? { foulBunt: true } : {}) } as BattingPitch))
+    : null;
   const endLabel: Record<string, string> = { k: 'Strikeout', bb: 'Walk', hbp: 'HBP', hit: 'Hit', out: 'Out' };
 
   return (
@@ -115,11 +148,11 @@ export default function BattingPanel({ sessionId, inning, lineup, canEdit, isAut
             <ZonePicker value={zone} onChange={setZone} compact />
           </div>
           <div className="flex-[4] grid grid-cols-2 gap-1">
-            {BAT_OUTCOMES.map(o => (
+            {BAT_CHOICES.map(o => (
               <button
                 key={o.value}
-                onClick={() => { setOutcome(o.value); if (o.value !== 'hit' && o.value !== 'out') setContact(null); }}
-                className={`py-2.5 md:py-4 rounded-md text-xs md:text-base font-medium leading-tight ${outcome === o.value ? `${o.color} text-white` : 'bg-gray-100 text-gray-700'} ${o.value === 'hbp' ? 'col-span-2' : ''}`}
+                onClick={() => choose(o.value)}
+                className={`py-2.5 md:py-4 rounded-md text-xs md:text-base font-medium leading-tight ${choice === o.value ? o.on : 'bg-gray-100 text-gray-700'}`}
               >
                 {o.label}
               </button>
@@ -127,17 +160,36 @@ export default function BattingPanel({ sessionId, inning, lineup, canEdit, isAut
           </div>
         </div>
 
-        {/* Contact type (optional, balls in play only) */}
-        <div className={`grid grid-cols-4 gap-1 mb-1.5 ${isContact ? '' : 'opacity-30 pointer-events-none'}`}>
-          {CONTACT_TYPES.map(c => (
-            <button
-              key={c.value}
-              onClick={() => setContact(contact === c.value ? null : c.value)}
-              className={`py-2 md:py-3 rounded-md text-[11px] md:text-sm font-medium ${contact === c.value && isContact ? 'bg-purple-600 text-white' : 'bg-gray-100 text-gray-700'}`}
-            >
-              {c.label}
-            </button>
-          ))}
+        {/* In play: contact type + out/safe. With 2 strikes and a foul, Bunt becomes "Foul Bunt (K)". */}
+        <div className="grid grid-cols-6 gap-1 mb-1.5">
+          {CONTACT_TYPES.map(c => {
+            const isFoulBunt = c.value === 'bunt' && foulBuntAllowed;
+            const selected = inPlay ? contact === c.value : isFoulBunt && foulBunt;
+            return (
+              <button
+                key={c.value}
+                disabled={!inPlay && !isFoulBunt}
+                onClick={() => (isFoulBunt ? setFoulBunt(v => !v) : setContact(c.value))}
+                className={`py-2 md:py-3 rounded-md text-[11px] md:text-sm font-medium leading-tight ${selected ? 'bg-purple-600 text-white' : 'bg-gray-100 text-gray-700'} disabled:opacity-30`}
+              >
+                {isFoulBunt ? 'Foul Bunt (K)' : c.label}
+              </button>
+            );
+          })}
+          <button
+            disabled={!inPlay}
+            onClick={() => setIsOut(true)}
+            className={`py-2 md:py-3 rounded-md text-[11px] md:text-sm font-semibold ${inPlay && isOut === true ? 'bg-purple-600 text-white' : 'bg-gray-100 text-gray-700'} disabled:opacity-30`}
+          >
+            Out
+          </button>
+          <button
+            disabled={!inPlay}
+            onClick={() => setIsOut(false)}
+            className={`py-2 md:py-3 rounded-md text-[11px] md:text-sm font-semibold leading-tight ${inPlay && isOut === false ? 'bg-green-600 text-white' : 'bg-gray-100 text-gray-700'} disabled:opacity-30`}
+          >
+            Safe/ Hit
+          </button>
         </div>
 
         <div className="flex gap-1">
@@ -146,14 +198,22 @@ export default function BattingPanel({ sessionId, inning, lineup, canEdit, isAut
             disabled={!canRecord}
             className={`flex-1 py-3.5 md:py-5 rounded-lg font-bold text-lg md:text-2xl leading-tight ${canRecord ? 'bg-blue-600 text-white active:bg-blue-700' : 'bg-gray-300 text-gray-500'}`}
           >
-            {isArchived ? 'Archived' : !isAuthenticated ? 'Login to Record' : preview?.ended ? `Record · ${endLabel[preview.ended]}` : 'Record'}
+            {isArchived ? 'Archived'
+              : !isAuthenticated ? 'Login to Record'
+              : inPlayIncomplete ? (contact === null ? 'Pick contact type' : 'Pick Out or Safe')
+              : preview?.ended ? `Record · ${endLabel[preview.ended]}` : 'Record'}
           </button>
           <button
             onClick={handleUndo}
             disabled={!canEdit || pitches.length === 0}
-            className="px-4 py-3 rounded-lg font-medium bg-gray-200 text-gray-700 hover:bg-gray-300 disabled:opacity-50 text-sm"
+            className="px-3 md:px-6 rounded-lg font-medium bg-gray-200 text-gray-700 disabled:opacity-50 text-xs md:text-sm leading-tight"
           >
             Undo
+            {pitches.length > 0 && (
+              <span className="block text-[10px] md:text-xs text-gray-500 font-normal">
+                {BAT_OUTCOMES.find(o => o.value === pitches[pitches.length - 1].outcome)?.short}
+              </span>
+            )}
           </button>
         </div>
       </div>
