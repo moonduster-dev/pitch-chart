@@ -1,4 +1,4 @@
-﻿'use client';
+'use client';
 
 import { useState, useMemo } from 'react';
 import { useFirestoreCollection } from '../hooks/useFirestore';
@@ -118,7 +118,7 @@ export default function BattingPanel({ sessionId, inning, lineup, canEdit, isAut
             <label className="text-xs text-gray-500 mb-1 block">Zone {needsZone ? '' : '(n/a)'}</label>
             <ZonePicker value={zone} onChange={setZone} />
           </div>
-          <p className="text-[11px] text-gray-400 pt-5 leading-snug">Catcher&apos;s view.<br />1-3 high, 7-9 low.<br />Pick the closest zone.</p>
+          <p className="text-[11px] text-gray-400 pt-5 leading-snug">Catcher&apos;s view.<br />Pick the closest zone.</p>
         </div>
 
         <div className="mb-2">

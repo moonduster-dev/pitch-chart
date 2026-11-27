@@ -42,17 +42,16 @@ export function ZoneHeatMap({ cells }: { cells: Record<Zone, ZoneHitting> }) {
 // Tap pad: zones 1–9 laid out like a phone keypad, catcher's view (1 = high/left, 9 = low/right).
 export function ZonePicker({ value, onChange }: { value: Zone | null; onChange: (z: Zone) => void }) {
   return (
-    <div className="grid grid-cols-3 gap-1 w-full max-w-[11rem] border-2 border-gray-800 rounded p-1 bg-gray-50">
+    <div className="grid grid-cols-3 gap-1 w-28 border-2 border-gray-800 rounded p-1 bg-gray-50">
       {ZONES.map(z => (
         <button
           key={z}
           onClick={() => onChange(z)}
-          className={`h-11 rounded text-base font-bold transition-colors ${
-            value === z ? 'bg-blue-600 text-white' : 'bg-white text-gray-700 hover:bg-gray-200 border border-gray-200'
+          aria-label={`Zone ${z}`}
+          className={`h-10 rounded transition-colors ${
+            value === z ? 'bg-blue-600' : 'bg-white hover:bg-gray-200 border border-gray-200'
           }`}
-        >
-          {z}
-        </button>
+        />
       ))}
     </div>
   );
