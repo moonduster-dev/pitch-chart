@@ -101,7 +101,7 @@ export default function BattingPanel({ sessionId, inning, lineup, canEdit, isAut
               <button
                 key={pt.value}
                 onClick={() => setPitchType(pitchType === pt.value ? null : pt.value)}
-                className={`py-1.5 rounded-md text-[10px] font-medium ${pitchType === pt.value ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-700'}`}
+                className={`py-2 rounded-md text-[11px] font-medium ${pitchType === pt.value ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-700'}`}
               >
                 {pt.label}
               </button>
@@ -111,15 +111,15 @@ export default function BattingPanel({ sessionId, inning, lineup, canEdit, isAut
 
         {/* Zone + what the hitter did */}
         <div className="flex gap-2 items-start mb-1.5">
-          <div className={`shrink-0 ${needsZone ? '' : 'opacity-30 pointer-events-none'}`}>
+          <div className={`flex-[3] min-w-0 ${needsZone ? '' : 'opacity-30 pointer-events-none'}`}>
             <ZonePicker value={zone} onChange={setZone} compact />
           </div>
-          <div className="flex-1 grid grid-cols-2 gap-1">
+          <div className="flex-[4] grid grid-cols-2 gap-1">
             {BAT_OUTCOMES.map(o => (
               <button
                 key={o.value}
                 onClick={() => { setOutcome(o.value); if (o.value !== 'hit' && o.value !== 'out') setContact(null); }}
-                className={`py-1.5 rounded-md text-[11px] font-medium leading-tight ${outcome === o.value ? `${o.color} text-white` : 'bg-gray-100 text-gray-700'} ${o.value === 'hbp' ? 'col-span-2' : ''}`}
+                className={`py-2.5 rounded-md text-xs font-medium leading-tight ${outcome === o.value ? `${o.color} text-white` : 'bg-gray-100 text-gray-700'} ${o.value === 'hbp' ? 'col-span-2' : ''}`}
               >
                 {o.label}
               </button>
@@ -133,7 +133,7 @@ export default function BattingPanel({ sessionId, inning, lineup, canEdit, isAut
             <button
               key={c.value}
               onClick={() => setContact(contact === c.value ? null : c.value)}
-              className={`py-1 rounded-md text-[11px] font-medium ${contact === c.value && isContact ? 'bg-purple-600 text-white' : 'bg-gray-100 text-gray-700'}`}
+              className={`py-2 rounded-md text-[11px] font-medium ${contact === c.value && isContact ? 'bg-purple-600 text-white' : 'bg-gray-100 text-gray-700'}`}
             >
               {c.label}
             </button>
@@ -144,7 +144,7 @@ export default function BattingPanel({ sessionId, inning, lineup, canEdit, isAut
           <button
             onClick={handleRecord}
             disabled={!canRecord}
-            className={`flex-1 py-3 rounded-lg font-bold text-base leading-tight ${canRecord ? 'bg-blue-600 text-white active:bg-blue-700' : 'bg-gray-300 text-gray-500'}`}
+            className={`flex-1 py-3.5 rounded-lg font-bold text-lg leading-tight ${canRecord ? 'bg-blue-600 text-white active:bg-blue-700' : 'bg-gray-300 text-gray-500'}`}
           >
             {isArchived ? 'Archived' : !isAuthenticated ? 'Login to Record' : preview?.ended ? `Record · ${endLabel[preview.ended]}` : 'Record'}
           </button>

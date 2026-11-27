@@ -597,14 +597,14 @@ export default function PitchChart() {
 
           {/* Pitch called (the codes already name the pitch, so no group labels) + zone */}
           <div className="flex gap-2 items-start mb-1.5">
-            <div className="flex-1 min-w-0 space-y-1">
+            <div className="flex-[4] min-w-0 space-y-1">
               {PITCH_TYPE_GROUPS.map(group => (
-                <div key={group.label} className="flex flex-wrap gap-0.5">
+                <div key={group.label} className="grid grid-cols-7 gap-0.5">
                   {group.pitches.map(pt => (
                     <button
                       key={pt.value}
                       onClick={() => setSelectedPitchType(pt.value)}
-                      className={`w-7 h-8 rounded-md text-[11px] font-bold transition-colors ${
+                      className={`h-9 rounded-md text-xs font-bold transition-colors ${
                         selectedPitchType === pt.value ? 'bg-blue-600 text-white' : off
                       }`}
                     >
@@ -614,7 +614,7 @@ export default function PitchChart() {
                 </div>
               ))}
             </div>
-            <div className="shrink-0">
+            <div className="flex-[3] min-w-0">
               <ZonePicker value={zone} onChange={setZone} compact />
             </div>
           </div>
@@ -622,7 +622,7 @@ export default function PitchChart() {
           {/* Execution */}
           <div className="grid grid-cols-3 gap-1 mb-1">
             {EXECUTION_OPTIONS.map(opt => (
-              <button key={opt.value} onClick={() => setExecution(opt.value)} className={`${tap} py-1 ${execution === opt.value ? opt.on : off}`}>
+              <button key={opt.value} onClick={() => setExecution(opt.value)} className={`${tap} py-2 ${execution === opt.value ? opt.on : off}`}>
                 {opt.label}
               </button>
             ))}
@@ -634,7 +634,7 @@ export default function PitchChart() {
               <button
                 key={opt.value}
                 onClick={() => chooseOutcome(opt.value)}
-                className={`${tap} py-1 ${ballOrStrike === opt.value ? (opt.value === 'ball' ? 'bg-yellow-500 text-white' : 'bg-green-600 text-white') : off}`}
+                className={`${tap} py-2 ${ballOrStrike === opt.value ? (opt.value === 'ball' ? 'bg-yellow-500 text-white' : 'bg-green-600 text-white') : off}`}
               >
                 {opt.label}
               </button>
@@ -650,7 +650,7 @@ export default function PitchChart() {
                   setResult(r.value);
                   setIsOut(r.value === 'strikeout' ? true : null);
                 }}
-                className={`${tap} py-1 ${result === r.value ? 'bg-purple-600 text-white' : off}`}
+                className={`${tap} py-2 ${result === r.value ? 'bg-purple-600 text-white' : off}`}
               >
                 {r.label}
               </button>
@@ -676,7 +676,7 @@ export default function PitchChart() {
             <button
               onClick={handleRecordPitch}
               disabled={!canRecord || !canEdit}
-              className={`flex-1 py-3 rounded-lg font-bold text-base transition-colors ${
+              className={`flex-1 py-3.5 rounded-lg font-bold text-lg transition-colors ${
                 canRecord && canEdit ? 'bg-blue-600 text-white active:bg-blue-700' : 'bg-gray-300 text-gray-500'
               }`}
             >
