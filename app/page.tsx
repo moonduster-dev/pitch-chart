@@ -5,7 +5,7 @@ import { collection, query, where, getDocs, deleteDoc, doc } from 'firebase/fire
 import { signInWithEmailAndPassword, signOut, onAuthStateChanged } from 'firebase/auth';
 import { db, auth } from './lib/firebase';
 import { useFirestoreCollection } from './hooks/useFirestore';
-import { Pitch, Session, Pitcher, PitchType, BallStrike, PitchResult, PITCH_TYPES, PITCH_TYPE_GROUPS, PITCHERS, RESULTS, BALL_STRIKE_OPTIONS } from './lib/types';
+import { Pitch, Session, Pitcher, PitchType, BallStrike, PitchResult, PITCH_TYPES, PITCH_TYPE_GROUPS, PITCHERS, RESULTS, BALL_STRIKE_OPTIONS, CURRENT_SEASON, seasonOf, listSeasons } from './lib/types';
 import Link from 'next/link';
 
 export default function PitchChart() {
@@ -46,6 +46,7 @@ export default function PitchChart() {
   };
 
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
+  const [viewSeason, setViewSeason] = useState(CURRENT_SEASON);
   const [pitcher, setPitcher] = useState<Pitcher>('Ashley');
   const [inning, setInning] = useState(1);
 
@@ -113,8 +114,19 @@ export default function PitchChart() {
     ballOrStrike !== null &&
     (result === 'none' || isOut !== null);
 
+  const activeSession = sessions.find(s => s.id === activeSessionId);
+  const isArchived = activeSession !== undefined && seasonOf(activeSession) !== CURRENT_SEASON;
+  const canEdit = isAuthenticated && !isArchived;
+
+  const seasons = useMemo(() => listSeasons(sessions), [sessions]);
+  const seasonSessions = useMemo(
+    () => sessions.filter(s => seasonOf(s) === viewSeason),
+    [sessions, viewSeason]
+  );
+  const viewingCurrentSeason = viewSeason === CURRENT_SEASON;
+
   const handleRecordPitch = async () => {
-    if (!canRecord || !activeSessionId) return;
+    if (!canRecord || !activeSessionId || !canEdit) return;
     await add({
       sessionId: activeSessionId,
       pitcher,
@@ -130,7 +142,7 @@ export default function PitchChart() {
   };
 
   const handleUndo = async () => {
-    if (currentPitcherPitches.length > 0) {
+    if (canEdit && currentPitcherPitches.length > 0) {
       const lastPitch = currentPitcherPitches[currentPitcherPitches.length - 1];
       await remove(lastPitch.id);
     }
@@ -148,7 +160,8 @@ export default function PitchChart() {
   const handleCreateGame = async () => {
     const id = await addSession({
       date: newDate,
-      opponent: newOpponent.trim() || undefined,
+      ...(newOpponent.trim() ? { opponent: newOpponent.trim() } : {}),
+      season: CURRENT_SEASON,
     } as Omit<Session, 'id'>);
     if (id) {
       setActiveSessionId(id);
@@ -173,8 +186,6 @@ export default function PitchChart() {
       executionRate: stats.totalPitches > 0 ? Math.round((stats.correctPitches / stats.totalPitches) * 100) : 0,
     };
   }, [currentPitcherPitches]);
-
-  const activeSession = sessions.find(s => s.id === activeSessionId);
 
   // ── Game Picker ───────────────────────────────────────────────────────────
   if (!activeSessionId) {
@@ -287,7 +298,7 @@ export default function PitchChart() {
                 </button>
               </div>
             </div>
-          ) : isAuthenticated ? (
+          ) : isAuthenticated && viewingCurrentSeason ? (
             <button
               onClick={() => setShowNewGame(true)}
               className="w-full py-3 bg-blue-600 text-white rounded-lg font-bold text-lg mb-3 hover:bg-blue-700"
@@ -296,11 +307,34 @@ export default function PitchChart() {
             </button>
           ) : null}
 
-          {sessions.length > 0 && (
+          {/* Season picker */}
+          <div className="bg-white rounded-lg shadow p-3 mb-3">
+            <label className="text-xs text-gray-500 mb-1 block">Season</label>
+            <select
+              value={viewSeason}
+              onChange={e => { setViewSeason(e.target.value); setConfirmDeleteId(null); }}
+              className="w-full border border-gray-300 rounded-lg px-3 py-2 text-gray-900 bg-white"
+            >
+              {seasons.map(s => (
+                <option key={s} value={s}>
+                  {s}{s === CURRENT_SEASON ? ' (current)' : ' (archived)'}
+                </option>
+              ))}
+            </select>
+            {!viewingCurrentSeason && (
+              <p className="text-xs text-amber-700 mt-2">Archived season. Games can be viewed but not changed.</p>
+            )}
+          </div>
+
+          {seasonSessions.length === 0 ? (
+            <div className="bg-white rounded-lg shadow p-4 text-center text-sm text-gray-500">
+              No games yet for {viewSeason}.
+            </div>
+          ) : (
             <div className="bg-white rounded-lg shadow p-3">
-              <h2 className="text-sm font-medium text-gray-700 mb-2">Recent Games</h2>
+              <h2 className="text-sm font-medium text-gray-700 mb-2">{viewingCurrentSeason ? 'Recent Games' : `${viewSeason} Games`}</h2>
               <div className="space-y-2">
-                {sessions.map(session => (
+                {seasonSessions.map(session => (
                   <div key={session.id} className="rounded-lg bg-gray-50">
                     {confirmDeleteId === session.id ? (
                       <div className="px-3 py-2.5 flex items-center justify-between">
@@ -331,7 +365,7 @@ export default function PitchChart() {
                           </div>
                           <div className="text-sm text-gray-500">{session.date}</div>
                         </button>
-                        {isAuthenticated && (
+                        {isAuthenticated && viewingCurrentSeason && (
                           <button
                             onClick={() => setConfirmDeleteId(session.id)}
                             className="px-3 py-2.5 text-gray-400 hover:text-red-500 transition-colors"
@@ -363,6 +397,7 @@ export default function PitchChart() {
             <h1 className="text-lg font-bold text-gray-900 leading-tight">Pitch Chart</h1>
             <p className="text-xs text-gray-500">
               {activeSession?.opponent ? `vs ${activeSession.opponent}` : 'Practice'} · {activeSession?.date}
+              {isArchived && <span className="ml-1.5 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">Archived · {seasonOf(activeSession)}</span>}
             </p>
           </div>
           <div className="flex gap-1.5">
@@ -568,18 +603,18 @@ export default function PitchChart() {
           <div className="flex gap-2">
             <button
               onClick={handleRecordPitch}
-              disabled={!canRecord || !isAuthenticated}
+              disabled={!canRecord || !canEdit}
               className={`flex-1 py-3 rounded-lg font-bold text-base transition-colors ${
-                canRecord && isAuthenticated
+                canRecord && canEdit
                   ? 'bg-blue-600 text-white hover:bg-blue-700'
                   : 'bg-gray-300 text-gray-500 cursor-not-allowed'
               }`}
             >
-              {isAuthenticated ? 'Record Pitch' : 'Login to Record'}
+              {isArchived ? 'Archived (view only)' : isAuthenticated ? 'Record Pitch' : 'Login to Record'}
             </button>
             <button
               onClick={handleUndo}
-              disabled={currentPitcherPitches.length === 0}
+              disabled={!canEdit || currentPitcherPitches.length === 0}
               className="px-4 py-3 rounded-lg font-medium bg-gray-200 text-gray-700 hover:bg-gray-300 disabled:opacity-50 text-sm"
             >
               Undo

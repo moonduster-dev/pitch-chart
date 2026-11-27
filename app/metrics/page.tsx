@@ -3,7 +3,7 @@
 import { useState, useMemo, useEffect } from 'react';
 import { collection, query, getDocs, orderBy } from 'firebase/firestore';
 import { db } from '../lib/firebase';
-import { Pitch, Session, Pitcher, PitchType, PITCH_TYPES, PITCH_TYPE_GROUPS, PITCHERS, RESULTS } from '../lib/types';
+import { Pitch, Session, Pitcher, PitchType, PITCH_TYPES, PITCH_TYPE_GROUPS, PITCHERS, RESULTS, CURRENT_SEASON, seasonOf, listSeasons } from '../lib/types';
 import Link from 'next/link';
 
 interface PitchStats {
@@ -79,11 +79,22 @@ function PitchTypeTable({ stats }: { stats: Record<PitchType, PitchStats> }) {
 }
 
 export default function MetricsPage() {
-  const [pitches, setPitches] = useState<Pitch[]>([]);
-  const [sessions, setSessions] = useState<Session[]>([]);
+  const [allPitches, setPitches] = useState<Pitch[]>([]);
+  const [allSessions, setSessions] = useState<Session[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedPitcher, setSelectedPitcher] = useState<Pitcher | 'all'>('all');
   const [view, setView] = useState<'season' | 'by-game'>('season');
+  const [selectedSeason, setSelectedSeason] = useState(CURRENT_SEASON);
+
+  const seasons = useMemo(() => listSeasons(allSessions), [allSessions]);
+  const sessions = useMemo(
+    () => allSessions.filter(s => seasonOf(s) === selectedSeason),
+    [allSessions, selectedSeason]
+  );
+  const pitches = useMemo(() => {
+    const sessionMap = new Map(allSessions.map(s => [s.id, s]));
+    return allPitches.filter(p => seasonOf(sessionMap.get(p.sessionId)) === selectedSeason);
+  }, [allPitches, allSessions, selectedSeason]);
 
   useEffect(() => {
     const fetchData = async () => {
@@ -145,7 +156,7 @@ export default function MetricsPage() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `pitch-chart-${new Date().toISOString().split('T')[0]}.csv`;
+    a.download = `pitch-chart-${selectedSeason.replace(/\s+/g, '-')}-${new Date().toISOString().split('T')[0]}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -250,6 +261,18 @@ export default function MetricsPage() {
         <div className="bg-white rounded-lg shadow p-4 mb-6">
           <div className="flex flex-wrap gap-4 items-end">
             <div>
+              <h2 className="text-sm font-medium text-gray-700 mb-2">Season</h2>
+              <select
+                value={selectedSeason}
+                onChange={e => setSelectedSeason(e.target.value)}
+                className="px-3 py-2 border border-gray-300 rounded-lg text-gray-900 bg-white font-medium"
+              >
+                {seasons.map(s => (
+                  <option key={s} value={s}>{s}{s === CURRENT_SEASON ? ' (current)' : ' (archived)'}</option>
+                ))}
+              </select>
+            </div>
+            <div>
               <h2 className="text-sm font-medium text-gray-700 mb-2">Pitcher</h2>
               <div className="flex gap-2">
                 <button onClick={() => setSelectedPitcher('all')} className={`px-4 py-2 rounded-lg font-medium transition-colors ${selectedPitcher === 'all' ? 'bg-blue-600 text-white' : 'bg-gray-200 text-gray-700 hover:bg-gray-300'}`}>All</button>
@@ -270,7 +293,7 @@ export default function MetricsPage() {
 
         {filteredPitches.length === 0 ? (
           <div className="bg-white rounded-lg shadow p-8 text-center">
-            <p className="text-gray-500">No pitch data recorded yet.</p>
+            <p className="text-gray-500">No pitch data recorded yet for {selectedSeason}.</p>
           </div>
 
         ) : view === 'by-game' ? (

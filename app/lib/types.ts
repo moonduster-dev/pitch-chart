@@ -28,8 +28,23 @@ export interface Session {
   id: string;
   date: string;
   opponent?: string;
+  season?: string;
   createdAt: Date;
 }
+
+// New games are tagged with CURRENT_SEASON. To start a new season, change it here.
+// Games created before seasons existed have no tag and belong to LEGACY_SEASON.
+export const CURRENT_SEASON = 'Spring 2027';
+export const LEGACY_SEASON = 'Spring 2026';
+
+export const seasonOf = (session: Session | undefined): string => session?.season ?? LEGACY_SEASON;
+
+// All seasons that have games, plus the current one, newest first.
+export const listSeasons = (sessions: Session[]): string[] =>
+  [...new Set([CURRENT_SEASON, ...sessions.map(seasonOf)])].sort((a, b) => {
+    const year = (s: string) => parseInt(s.match(/\d{4}/)?.[0] ?? '0', 10);
+    return year(b) - year(a) || b.localeCompare(a);
+  });
 
 export const PITCH_TYPES: { value: PitchType; label: string }[] = [
   { value: 'C1', label: 'Changeup1' },
