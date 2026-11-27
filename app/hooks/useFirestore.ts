@@ -15,6 +15,8 @@ import {
   QueryConstraint,
 } from 'firebase/firestore';
 import { db } from '../lib/firebase';
+import { isDemo, demoStore } from '../lib/demo';
+import { timeOf } from '../lib/atbat';
 
 interface UseFirestoreOptions {
   orderByField?: string;
@@ -32,6 +34,23 @@ export function useFirestoreCollection<T extends { id: string }>(
   const [error, setError] = useState<Error | null>(null);
 
   useEffect(() => {
+    if (isDemo()) {
+      const read = () => {
+        let items = demoStore.list(collectionName);
+        if (options.whereField && options.whereValue) {
+          items = items.filter(d => d[options.whereField!] === options.whereValue);
+        }
+        if (options.orderByField) {
+          const dir = options.orderDirection === 'desc' ? -1 : 1;
+          items.sort((a, b) => dir * (timeOf(a[options.orderByField!]) - timeOf(b[options.orderByField!])));
+        }
+        setData(items as unknown as T[]);
+        setLoading(false);
+      };
+      read();
+      return demoStore.subscribe(read);
+    }
+
     if (!db) {
       setLoading(false);
       return;
@@ -72,6 +91,7 @@ export function useFirestoreCollection<T extends { id: string }>(
   }, [collectionName, options.orderByField, options.orderDirection, options.whereField, options.whereValue]);
 
   const add = async (item: Omit<T, 'id'>) => {
+    if (isDemo()) return demoStore.add(collectionName, { ...item, createdAt: new Date() });
     if (!db) return null;
     // Optimistic update — show immediately, snapshot will confirm
     const tempId = `__temp_${Date.now()}`;
@@ -84,11 +104,13 @@ export function useFirestoreCollection<T extends { id: string }>(
   };
 
   const remove = async (id: string) => {
+    if (isDemo()) return demoStore.remove(collectionName, id);
     if (!db) return;
     await deleteDoc(doc(db, collectionName, id));
   };
 
   const update = async (id: string, fields: Partial<Omit<T, 'id'>>) => {
+    if (isDemo()) return demoStore.update(collectionName, id, fields as Record<string, unknown>);
     if (!db) return;
     await updateDoc(doc(db, collectionName, id), fields as Record<string, unknown>);
   };

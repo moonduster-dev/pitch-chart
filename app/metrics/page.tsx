@@ -6,6 +6,7 @@ import { db } from '../lib/firebase';
 import { Pitch, Session, BattingPitch, Pitcher, PitchType, Zone, ZONES, PITCH_TYPES, PITCH_TYPE_GROUPS, PITCHERS, RESULTS, CURRENT_SEASON, seasonOf, listSeasons } from '../lib/types';
 import { ZoneMap, ZoneCell } from '../components/ZoneGrid';
 import HittersView from './HittersView';
+import { isDemo, demoPitches, demoSessions, demoBattingPitches } from '../lib/demo';
 import Link from 'next/link';
 
 function zoneCells(pitchList: Pitch[]): { cells: Record<Zone, ZoneCell>; total: number } {
@@ -120,6 +121,13 @@ export default function MetricsPage() {
 
   useEffect(() => {
     const fetchData = async () => {
+      if (isDemo()) {
+        setPitches(demoPitches());
+        setSessions(demoSessions());
+        setBattingPitches(demoBattingPitches());
+        setLoading(false);
+        return;
+      }
       if (!db) { setLoading(false); return; }
       const [pitchSnap, sessionSnap, battingSnap] = await Promise.all([
         getDocs(query(collection(db, 'pitches'), orderBy('timestamp', 'desc'))),

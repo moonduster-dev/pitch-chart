@@ -8,6 +8,7 @@ import { useFirestoreCollection } from './hooks/useFirestore';
 import { Pitch, Session, Player, LineupSpot, Zone, Pitcher, PitchType, BallStrike, PitchResult, PITCH_TYPES, PITCH_TYPE_GROUPS, PITCHERS, RESULTS, BALL_STRIKE_OPTIONS, CURRENT_SEASON, seasonOf, listSeasons } from './lib/types';
 import { walkPitches, walkByGame, kindOfPitch, nextSpot, batterFields, batterUpdate, batterKey, spotLabel } from './lib/atbat';
 import ScoutingCard from './components/ScoutingCard';
+import { isDemo, demoStore, demoPitches } from './lib/demo';
 import LineupEditor from './components/LineupEditor';
 import BatterBar, { BatterPicker } from './components/BatterBar';
 import BattingPanel from './components/BattingPanel';
@@ -25,6 +26,11 @@ export default function PitchChart() {
   const [loginLoading, setLoginLoading] = useState(false);
 
   useEffect(() => {
+    if (isDemo()) {
+      // Demo data is in-memory only, so let anyone try recording
+      const t = setTimeout(() => setIsAuthenticated(true), 0);
+      return () => clearTimeout(t);
+    }
     if (!auth) return;
     const unsubscribe = onAuthStateChanged(auth, (user) => {
       setIsAuthenticated(!!user);
@@ -159,6 +165,7 @@ export default function PitchChart() {
     const firestore = db;
     const ids = priorGameIds ? priorGameIds.split(',') : [];
     (async () => {
+      if (isDemo()) { if (!cancelled) setPriorPitches(demoPitches().filter(p => ids.includes(p.sessionId))); return; }
       if (!firestore || ids.length === 0) { if (!cancelled) setPriorPitches([]); return; }
       const snap = await getDocs(query(collection(firestore, 'pitches'), where('sessionId', 'in', ids)));
       if (!cancelled) setPriorPitches(snap.docs.map(d => ({ id: d.id, ...d.data() })) as Pitch[]);
@@ -178,8 +185,11 @@ export default function PitchChart() {
   );
 
   const saveLineup = async (which: 'us' | 'opp', lineup: LineupSpot[]) => {
-    if (!db || !activeSessionId) return;
-    await updateDoc(doc(db, 'sessions', activeSessionId), which === 'us' ? { ourLineup: lineup } : { oppLineup: lineup });
+    if (!activeSessionId) return;
+    const fields = which === 'us' ? { ourLineup: lineup } : { oppLineup: lineup };
+    if (isDemo()) demoStore.update('sessions', activeSessionId, fields);
+    else if (db) await updateDoc(doc(db, 'sessions', activeSessionId), fields);
+    else return;
     if (which === 'us') {
       // Remember new names on our roster for next game
       const known = new Set(roster.map(p => p.name.toLowerCase()));
@@ -241,6 +251,14 @@ export default function PitchChart() {
   };
 
   const handleDeleteGame = async (sessionId: string) => {
+    if (isDemo()) {
+      for (const name of ['pitches', 'battingPitches']) {
+        demoStore.list(name).filter(d => d.sessionId === sessionId).forEach(d => demoStore.remove(name, d.id));
+      }
+      await removeSession(sessionId);
+      setConfirmDeleteId(null);
+      return;
+    }
     if (!db) return;
     const firestore = db;
     for (const name of ['pitches', 'battingPitches']) {
