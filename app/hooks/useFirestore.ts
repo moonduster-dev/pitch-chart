@@ -4,7 +4,6 @@ import { useState, useEffect } from 'react';
 import {
   collection,
   query,
-  orderBy,
   onSnapshot,
   addDoc,
   deleteDoc,
@@ -34,17 +33,23 @@ export function useFirestoreCollection<T extends { id: string }>(
   const [error, setError] = useState<Error | null>(null);
 
   useEffect(() => {
+    // Sorted here rather than with a Firestore orderBy: where + orderBy on different fields needs
+    // a composite index (this project has none), and Firestore rejects the whole query without it.
+    const sortItems = (items: Record<string, unknown>[]) => {
+      if (options.orderByField) {
+        const dir = options.orderDirection === 'desc' ? -1 : 1;
+        items.sort((a, b) => dir * (timeOf(a[options.orderByField!]) - timeOf(b[options.orderByField!])));
+      }
+      return items as unknown as T[];
+    };
+
     if (isDemo()) {
       const read = () => {
         let items = demoStore.list(collectionName);
         if (options.whereField && options.whereValue) {
           items = items.filter(d => d[options.whereField!] === options.whereValue);
         }
-        if (options.orderByField) {
-          const dir = options.orderDirection === 'desc' ? -1 : 1;
-          items.sort((a, b) => dir * (timeOf(a[options.orderByField!]) - timeOf(b[options.orderByField!])));
-        }
-        setData(items as unknown as T[]);
+        setData(sortItems(items));
         setLoading(false);
       };
       read();
@@ -65,20 +70,13 @@ export function useFirestoreCollection<T extends { id: string }>(
       constraints.push(where(options.whereField, '==', options.whereValue));
     }
 
-    if (options.orderByField) {
-      constraints.push(orderBy(options.orderByField, options.orderDirection || 'asc'));
-    }
-
     const q = query(collection(db, collectionName), ...constraints);
 
     const unsubscribe = onSnapshot(
       q,
       (snapshot) => {
-        const items = snapshot.docs.map((doc) => ({
-          id: doc.id,
-          ...doc.data(),
-        })) as T[];
-        setData(items);
+        setData(sortItems(snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }))));
+        setError(null);
         setLoading(false);
       },
       (err) => {
@@ -93,26 +91,36 @@ export function useFirestoreCollection<T extends { id: string }>(
   const add = async (item: Omit<T, 'id'>) => {
     if (isDemo()) return demoStore.add(collectionName, { ...item, createdAt: new Date() });
     if (!db) return null;
-    // Optimistic update — show immediately, snapshot will confirm
-    const tempId = `__temp_${Date.now()}`;
-    setData(prev => [...prev, { ...item, id: tempId } as T]);
-    const docRef = await addDoc(collection(db, collectionName), {
-      ...item,
-      createdAt: Timestamp.now(),
-    });
-    return docRef.id;
+    try {
+      const docRef = await addDoc(collection(db, collectionName), {
+        ...item,
+        createdAt: Timestamp.now(),
+      });
+      return docRef.id;
+    } catch (err) {
+      setError(err as Error);
+      return null;
+    }
   };
 
   const remove = async (id: string) => {
     if (isDemo()) return demoStore.remove(collectionName, id);
     if (!db) return;
-    await deleteDoc(doc(db, collectionName, id));
+    try {
+      await deleteDoc(doc(db, collectionName, id));
+    } catch (err) {
+      setError(err as Error);
+    }
   };
 
   const update = async (id: string, fields: Partial<Omit<T, 'id'>>) => {
     if (isDemo()) return demoStore.update(collectionName, id, fields as Record<string, unknown>);
     if (!db) return;
-    await updateDoc(doc(db, collectionName, id), fields as Record<string, unknown>);
+    try {
+      await updateDoc(doc(db, collectionName, id), fields as Record<string, unknown>);
+    } catch (err) {
+      setError(err as Error);
+    }
   };
 
   return { data, loading, error, add, remove, update };

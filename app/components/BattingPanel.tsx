@@ -18,6 +18,7 @@ import { ZonePicker } from './ZoneGrid';
 import { walkPitches, kindOfBattingPitch, nextSpot, batterFields, batterUpdate, spotLabel, step, byTime, hitterLines } from '../lib/atbat';
 import BatterBar, { BatterPicker } from './BatterBar';
 import UndoConfirm from './UndoConfirm';
+import DbError from './DbError';
 
 interface Props {
   sessionId: string;
@@ -30,7 +31,7 @@ interface Props {
 }
 
 export default function BattingPanel({ sessionId, inning, lineup, canEdit, isAuthenticated, isArchived, onEditLineup }: Props) {
-  const { data, add, remove, update } = useFirestoreCollection<BattingPitch>('battingPitches', {
+  const { data, add, remove, update, error } = useFirestoreCollection<BattingPitch>('battingPitches', {
     whereField: 'sessionId',
     whereValue: sessionId,
   });
@@ -124,6 +125,7 @@ export default function BattingPanel({ sessionId, inning, lineup, canEdit, isAut
   return (
     <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-3 lg:items-start">
       <div className="bg-white rounded-lg shadow p-2 mb-2">
+        <DbError error={error} />
         <BatterBar
           lineup={lineup}
           spot={spot}

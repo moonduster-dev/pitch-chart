@@ -9,6 +9,7 @@ import { Pitch, Session, Player, LineupSpot, Zone, zoneTag, Execution, EXECUTION
 import { walkPitches, walkByGame, kindOfPitch, nextSpot, batterFields, batterUpdate, batterKey, spotLabel, step } from './lib/atbat';
 import ScoutingCard from './components/ScoutingCard';
 import UndoConfirm from './components/UndoConfirm';
+import DbError from './components/DbError';
 import { isDemo, demoStore, demoPitches } from './lib/demo';
 import LineupEditor from './components/LineupEditor';
 import BatterBar, { BatterPicker } from './components/BatterBar';
@@ -87,14 +88,14 @@ export default function PitchChart() {
   const [manualOppSpot, setManualOppSpot] = useState<number | null>(null);
   const [picking, setPicking] = useState<'current' | string | null>(null);
 
-  const { data: sessions, add: addSession, remove: removeSession } = useFirestoreCollection<Session>('sessions', {
+  const { data: sessions, add: addSession, remove: removeSession, error: sessionsError } = useFirestoreCollection<Session>('sessions', {
     orderByField: 'createdAt',
     orderDirection: 'desc',
   });
 
   const { data: roster, add: addPlayer } = useFirestoreCollection<Player>('players');
 
-  const { data: pitches, loading: pitchesLoading, add, remove, update } = useFirestoreCollection<Pitch>('pitches', {
+  const { data: pitches, loading: pitchesLoading, add, remove, update, error: pitchesError } = useFirestoreCollection<Pitch>('pitches', {
     whereField: 'sessionId',
     whereValue: activeSessionId ?? '',
     orderByField: 'timestamp',
@@ -558,6 +559,8 @@ export default function PitchChart() {
           <button onClick={() => setActiveSessionId(null)} className="px-2.5 py-1 bg-gray-200 text-gray-700 rounded-md text-xs">Games</button>
           <Link href="/metrics" className="px-2.5 py-1 bg-blue-600 text-white rounded-md text-xs">Metrics</Link>
         </div>
+
+        <DbError error={pitchesError ?? sessionsError} />
 
         {/* Mode + inning */}
         <div className="flex items-stretch gap-1.5 mb-1.5">
