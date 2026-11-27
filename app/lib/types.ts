@@ -19,9 +19,18 @@ export const EXECUTION_OPTIONS: { value: Execution; label: string; short: string
 export const executionOf = (p: { correctPitch: boolean; execution?: Execution }): Execution =>
   p.execution ?? (p.correctPitch ? 'right' : 'wrong-pitch');
 
-export type BallStrike = 'called-strike' | 'swinging-strike' | 'foul' | 'ball';
+// What the pitch did. 'in-play' and 'hbp' were added later; older in-play pitches carry
+// one of the first four plus a contact result, which is why result is checked first.
+export type BallStrike = 'called-strike' | 'swinging-strike' | 'foul' | 'ball' | 'in-play' | 'hbp';
 
-export type PitchResult = 'none' | 'bunt' | 'grounder' | 'flyball' | 'strikeout';
+export type PitchResult = 'none' | 'bunt' | 'grounder' | 'linedrive' | 'flyball' | 'strikeout';
+
+export type ContactResult = 'bunt' | 'grounder' | 'linedrive' | 'flyball';
+export const isContactResult = (r: PitchResult): r is ContactResult =>
+  r === 'bunt' || r === 'grounder' || r === 'linedrive' || r === 'flyball';
+
+// Strike for strike-% purposes: anything but a ball or hit-by-pitch
+export const isStrike = (b: BallStrike) => b !== 'ball' && b !== 'hbp';
 
 export interface Pitch {
   id: string;
@@ -216,13 +225,23 @@ export const RESULTS: { value: PitchResult; label: string }[] = [
   { value: 'none', label: 'No Contact' },
   { value: 'bunt', label: 'Bunt' },
   { value: 'grounder', label: 'Grounder' },
+  { value: 'linedrive', label: 'Line Drive' },
   { value: 'flyball', label: 'Fly Ball' },
   { value: 'strikeout', label: 'Strikeout' },
 ];
 
-export const BALL_STRIKE_OPTIONS: { value: BallStrike; label: string; short: string }[] = [
-  { value: 'called-strike', label: 'Called Strike', short: 'CS' },
-  { value: 'swinging-strike', label: 'Swinging Strike', short: 'SW' },
-  { value: 'foul', label: 'Foul', short: 'F' },
-  { value: 'ball', label: 'Ball', short: 'B' },
+export const CONTACT_RESULTS: { value: ContactResult; label: string }[] = [
+  { value: 'bunt', label: 'Bunt' },
+  { value: 'grounder', label: 'Grounder' },
+  { value: 'linedrive', label: 'Line Drive' },
+  { value: 'flyball', label: 'Fly Ball' },
+];
+
+export const BALL_STRIKE_OPTIONS: { value: BallStrike; label: string; short: string; on: string }[] = [
+  { value: 'ball', label: 'Ball', short: 'B', on: 'bg-yellow-500 text-white' },
+  { value: 'called-strike', label: 'Called Strike', short: 'CS', on: 'bg-green-600 text-white' },
+  { value: 'swinging-strike', label: 'Swinging Strike', short: 'SW', on: 'bg-green-600 text-white' },
+  { value: 'foul', label: 'Foul', short: 'F', on: 'bg-green-600 text-white' },
+  { value: 'in-play', label: 'In Play', short: 'IP', on: 'bg-purple-600 text-white' },
+  { value: 'hbp', label: 'HBP', short: 'HBP', on: 'bg-gray-700 text-white' },
 ];

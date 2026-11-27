@@ -3,7 +3,7 @@
 import { useState, useMemo, useEffect } from 'react';
 import { collection, query, getDocs, orderBy } from 'firebase/firestore';
 import { db } from '../lib/firebase';
-import { Pitch, Session, BattingPitch, Pitcher, PitchType, Zone, ZONES, EXECUTION_OPTIONS, executionOf, PITCH_TYPES, PITCH_TYPE_GROUPS, PITCHERS, RESULTS, CURRENT_SEASON, seasonOf, listSeasons } from '../lib/types';
+import { Pitch, Session, BattingPitch, Pitcher, PitchType, Zone, ZONES, EXECUTION_OPTIONS, executionOf, PITCH_TYPES, PITCH_TYPE_GROUPS, PITCHERS, RESULTS, CURRENT_SEASON, isStrike, isContactResult, seasonOf, listSeasons } from '../lib/types';
 import { ZoneMap, ZoneCell } from '../components/ZoneGrid';
 import HittersView from './HittersView';
 import { isDemo, demoPitches, demoSessions, demoBattingPitches } from '../lib/demo';
@@ -16,9 +16,9 @@ function zoneCells(pitchList: Pitch[]): { cells: Record<Zone, ZoneCell>; total: 
     const n = inZone.length;
     return [z, {
       count: n,
-      strikeRate: n > 0 ? Math.round((inZone.filter(p => p.ballOrStrike !== 'ball').length / n) * 100) : 0,
+      strikeRate: n > 0 ? Math.round((inZone.filter(p => isStrike(p.ballOrStrike)).length / n) * 100) : 0,
       correctRate: n > 0 ? Math.round((inZone.filter(p => p.correctPitch).length / n) * 100) : 0,
-      hits: inZone.filter(p => (p.result === 'bunt' || p.result === 'grounder' || p.result === 'flyball') && !p.isOut).length,
+      hits: inZone.filter(p => isContactResult(p.result) && !p.isOut).length,
     }];
   })) as unknown as Record<Zone, ZoneCell>;
   return { cells, total: zoned.length };
@@ -152,7 +152,7 @@ export default function MetricsPage() {
     const total = pitchList.length;
     if (total === 0) return { total: 0, strikes: 0, calledStrikes: 0, swingingStrikes: 0, fouls: 0, correct: 0, contact: 0, outs: 0, strikeRate: 0, calledStrikeRate: 0, swingingStrikeRate: 0, foulRate: 0, whiffRate: 0, executionRate: 0, wrongZone: 0, wrongZoneRate: 0, outRate: 0 };
     const wrongZone = pitchList.filter(p => p.execution === 'wrong-zone').length;
-    const strikes = pitchList.filter(p => p.ballOrStrike !== 'ball').length;
+    const strikes = pitchList.filter(p => isStrike(p.ballOrStrike)).length;
     const calledStrikes = pitchList.filter(p => p.ballOrStrike === 'called-strike').length;
     const swingingStrikes = pitchList.filter(p => p.ballOrStrike === 'swinging-strike').length;
     const fouls = pitchList.filter(p => p.ballOrStrike === 'foul').length;

@@ -1,5 +1,5 @@
 import { deleteField } from 'firebase/firestore';
-import { Pitch, BattingPitch, LineupSpot, Zone, ZONES } from './types';
+import { Pitch, BattingPitch, LineupSpot, Zone, ZONES, isContactResult } from './types';
 
 // One pitch, reduced to what matters for the count and the hitter's line.
 export type PitchKind = 'ball' | 'called' | 'swinging' | 'foul' | 'hit' | 'out' | 'hbp' | 'k';
@@ -9,7 +9,8 @@ export interface Count { balls: number; strikes: number }
 
 export const kindOfPitch = (p: Pitch): PitchKind => {
   if (p.result === 'strikeout') return 'k';
-  if (p.result === 'bunt' || p.result === 'grounder' || p.result === 'flyball') return p.isOut ? 'out' : 'hit';
+  if (isContactResult(p.result)) return p.isOut ? 'out' : 'hit';
+  if (p.ballOrStrike === 'hbp') return 'hbp';
   if (p.ballOrStrike === 'ball') return 'ball';
   if (p.ballOrStrike === 'called-strike') return 'called';
   if (p.ballOrStrike === 'swinging-strike') return 'swinging';

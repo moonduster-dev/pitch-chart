@@ -5,8 +5,8 @@ import { collection, query, where, getDocs, deleteDoc, doc, updateDoc } from 'fi
 import { signInWithEmailAndPassword, signOut, onAuthStateChanged } from 'firebase/auth';
 import { db, auth } from './lib/firebase';
 import { useFirestoreCollection } from './hooks/useFirestore';
-import { Pitch, Session, Player, LineupSpot, Zone, zoneTag, Execution, EXECUTION_OPTIONS, executionOf, Pitcher, PitchType, BallStrike, PitchResult, PITCH_TYPES, PITCH_TYPE_GROUPS, PITCHERS, RESULTS, BALL_STRIKE_OPTIONS, CURRENT_SEASON, seasonOf, listSeasons } from './lib/types';
-import { walkPitches, walkByGame, kindOfPitch, nextSpot, batterFields, batterUpdate, batterKey, spotLabel } from './lib/atbat';
+import { Pitch, Session, Player, LineupSpot, Zone, zoneTag, Execution, EXECUTION_OPTIONS, executionOf, Pitcher, PitchType, BallStrike, PitchResult, PITCH_TYPES, PITCH_TYPE_GROUPS, PITCHERS, BALL_STRIKE_OPTIONS, CONTACT_RESULTS, ContactResult, isStrike, CURRENT_SEASON, seasonOf, listSeasons } from './lib/types';
+import { walkPitches, walkByGame, kindOfPitch, nextSpot, batterFields, batterUpdate, batterKey, spotLabel, step } from './lib/atbat';
 import ScoutingCard from './components/ScoutingCard';
 import { isDemo, demoStore, demoPitches } from './lib/demo';
 import LineupEditor from './components/LineupEditor';
@@ -75,8 +75,9 @@ export default function PitchChart() {
   const [selectedPitchType, setSelectedPitchType] = useState<PitchType | null>(null);
   const [execution, setExecution] = useState<Execution | null>(null);
   const [ballOrStrike, setBallOrStrike] = useState<BallStrike | null>(null);
-  const [result, setResult] = useState<PitchResult>('none');
-  const [isOut, setIsOut] = useState<boolean | null>(null);
+  const [contact, setContact] = useState<ContactResult | null>(null); // in play only
+  const [isOut, setIsOut] = useState<boolean | null>(null);           // in play only
+  const [foulBunt, setFoulBunt] = useState(false);                     // foul with 2 strikes
   const [zone, setZone] = useState<Zone | null>(null);
 
   // We're pitching (our pitchers vs their hitters) or batting (our hitters vs their pitcher)
@@ -128,17 +129,11 @@ export default function PitchChart() {
     setSelectedPitchType(null);
     setExecution(null);
     setBallOrStrike(null);
-    setResult('none');
+    setContact(null);
     setIsOut(null);
+    setFoulBunt(false);
     setZone(null);
   };
-
-  const canRecord =
-    selectedPitchType !== null &&
-    zone !== null &&
-    execution !== null &&
-    ballOrStrike !== null &&
-    (result === 'none' || isOut !== null);
 
   const activeSession = sessions.find(s => s.id === activeSessionId);
   const isArchived = activeSession !== undefined && seasonOf(activeSession) !== CURRENT_SEASON;
@@ -150,6 +145,27 @@ export default function PitchChart() {
   // Count and batter for their hitters, across both of our pitchers
   const { walked: pitchingWalked, count: oppCount } = useMemo(() => walkPitches(pitches, kindOfPitch), [pitches]);
   const oppSpot = manualOppSpot ?? nextSpot(pitchingWalked, oppLineup.length);
+
+  // What the pitch being entered does, given the count:
+  //   called/swinging strike with 2 strikes = strikeout; foul bunt with 2 strikes = strikeout;
+  //   in play needs contact type + out/safe; ball 4 = walk and HBP end the at-bat via the count logic.
+  const twoStrikes = oppCount.strikes === 2;
+  const pitchResult: PitchResult =
+    ballOrStrike === 'in-play' ? (contact ?? 'none')
+    : (ballOrStrike === 'called-strike' || ballOrStrike === 'swinging-strike') && twoStrikes ? 'strikeout'
+    : ballOrStrike === 'foul' && twoStrikes && foulBunt ? 'strikeout'
+    : 'none';
+  const pitchIsOut = pitchResult === 'strikeout' || (ballOrStrike === 'in-play' && isOut === true);
+  const inPlayIncomplete = ballOrStrike === 'in-play' && (contact === null || isOut === null);
+  const pitchEnds = ballOrStrike && !inPlayIncomplete
+    ? step(oppCount, kindOfPitch({ ballOrStrike, result: pitchResult, isOut: pitchIsOut } as Pitch)).ended
+    : null;
+  const canRecord =
+    selectedPitchType !== null &&
+    execution !== null &&
+    ballOrStrike !== null &&
+    (zone !== null || ballOrStrike === 'hbp') &&
+    (ballOrStrike !== 'in-play' || (contact !== null && isOut !== null));
   const walkedById = useMemo(() => new Map(pitchingWalked.map(w => [w.pitch.id, w])), [pitchingWalked]);
 
   // Earlier games vs this same opponent, for the scouting card
@@ -233,9 +249,9 @@ export default function PitchChart() {
       correctPitch: execution === 'right',
       execution: execution!,
       ballOrStrike: ballOrStrike!,
-      result,
-      isOut: result === 'none' ? false : isOut!,
-      zone: zone!,
+      result: pitchResult,
+      isOut: pitchIsOut,
+      ...(zone ? { zone } : {}),
       timestamp: new Date(),
       ...batterFields(oppLineup, oppSpot),
     } as Omit<Pitch, 'id'>);
@@ -290,7 +306,7 @@ export default function PitchChart() {
   const sessionStats = useMemo(() => {
     const stats = {
       totalPitches: currentPitcherPitches.length,
-      strikes: currentPitcherPitches.filter(p => p.ballOrStrike !== 'ball').length,
+      strikes: currentPitcherPitches.filter(p => isStrike(p.ballOrStrike)).length,
       correctPitches: currentPitcherPitches.filter(p => p.correctPitch).length,
       outs: currentPitcherPitches.filter(p => p.isOut).length,
     };
@@ -502,14 +518,15 @@ export default function PitchChart() {
 
   // ── Charting Screen ───────────────────────────────────────────────────────
   // Laid out to fit an iPhone screen without scrolling; recent pitches sit below the Record button.
-  const isContactResult = result === 'bunt' || result === 'grounder' || result === 'flyball';
   const chooseOutcome = (value: BallStrike) => {
     setBallOrStrike(value);
-    // Strike three ends the at-bat: pre-select Strikeout so it's one less tap
-    const strikeThree = (value === 'called-strike' || value === 'swinging-strike') && oppCount.strikes === 2;
-    if (strikeThree) { setResult('strikeout'); setIsOut(true); }
-    else if (result === 'strikeout') { setResult('none'); setIsOut(null); }
+    // In-play details and foul bunt only apply to their own outcome
+    if (value !== 'in-play') { setContact(null); setIsOut(null); }
+    if (value !== 'foul') setFoulBunt(false);
   };
+  const inPlay = ballOrStrike === 'in-play';
+  const foulBuntAllowed = ballOrStrike === 'foul' && twoStrikes;
+  const endLabel: Record<string, string> = { k: 'Strikeout', bb: 'Walk', hbp: 'HBP', hit: 'Hit', out: 'Out' };
   const tap = 'rounded-md text-[11px] md:text-sm md:py-3 font-medium leading-tight transition-colors';
   const off = 'bg-gray-100 text-gray-700 active:bg-gray-200';
 
@@ -628,51 +645,54 @@ export default function PitchChart() {
             ))}
           </div>
 
-          {/* Outcome */}
-          <div className="grid grid-cols-4 gap-1 mb-1">
+          {/* Outcome: what the pitch did */}
+          <div className="grid grid-cols-6 gap-1 mb-1">
             {BALL_STRIKE_OPTIONS.map(opt => (
               <button
                 key={opt.value}
                 onClick={() => chooseOutcome(opt.value)}
-                className={`${tap} py-2 ${ballOrStrike === opt.value ? (opt.value === 'ball' ? 'bg-yellow-500 text-white' : 'bg-green-600 text-white') : off}`}
+                className={`${tap} py-2 ${ballOrStrike === opt.value ? opt.on : off}`}
               >
                 {opt.label}
               </button>
             ))}
           </div>
 
-          {/* Result */}
-          <div className="grid grid-cols-5 gap-1 mb-1.5">
-            {RESULTS.map(r => (
-              <button
-                key={r.value}
-                onClick={() => {
-                  setResult(r.value);
-                  setIsOut(r.value === 'strikeout' ? true : null);
-                }}
-                className={`${tap} py-2 ${result === r.value ? 'bg-purple-600 text-white' : off}`}
-              >
-                {r.label}
-              </button>
-            ))}
-          </div>
-
-          {/* Out / Safe (only for balls in play) + Record + Undo */}
-          <div className="flex gap-1">
+          {/* In play: contact type + out/safe. With 2 strikes and a foul, Bunt becomes "Foul Bunt (K)". */}
+          <div className="grid grid-cols-6 gap-1 mb-1.5">
+            {CONTACT_RESULTS.map(c => {
+              const isFoulBunt = c.value === 'bunt' && foulBuntAllowed;
+              const enabled = inPlay || isFoulBunt;
+              const selected = inPlay ? contact === c.value : isFoulBunt && foulBunt;
+              return (
+                <button
+                  key={c.value}
+                  disabled={!enabled}
+                  onClick={() => (isFoulBunt ? setFoulBunt(v => !v) : setContact(c.value))}
+                  className={`${tap} py-2 ${selected ? 'bg-purple-600 text-white' : off} disabled:opacity-30`}
+                >
+                  {isFoulBunt ? 'Foul Bunt (K)' : c.label}
+                </button>
+              );
+            })}
             <button
+              disabled={!inPlay}
               onClick={() => setIsOut(true)}
-              disabled={!isContactResult}
-              className={`w-12 md:w-20 rounded-md text-xs md:text-sm font-semibold ${isOut === true && isContactResult ? 'bg-green-600 text-white' : off} disabled:opacity-30`}
+              className={`${tap} py-2 font-semibold ${inPlay && isOut === true ? 'bg-green-600 text-white' : off} disabled:opacity-30`}
             >
               Out
             </button>
             <button
+              disabled={!inPlay}
               onClick={() => setIsOut(false)}
-              disabled={!isContactResult}
-              className={`w-12 md:w-20 rounded-md text-xs md:text-sm font-semibold leading-tight ${isOut === false && isContactResult ? 'bg-red-600 text-white' : off} disabled:opacity-30`}
+              className={`${tap} py-2 font-semibold ${inPlay && isOut === false ? 'bg-red-600 text-white' : off} disabled:opacity-30`}
             >
               Safe/ Hit
             </button>
+          </div>
+
+          {/* Record (shows how the at-bat ends, if it does) + Undo */}
+          <div className="flex gap-1">
             <button
               onClick={handleRecordPitch}
               disabled={!canRecord || !canEdit}
@@ -680,12 +700,15 @@ export default function PitchChart() {
                 canRecord && canEdit ? 'bg-blue-600 text-white active:bg-blue-700' : 'bg-gray-300 text-gray-500'
               }`}
             >
-              {isArchived ? 'Archived' : isAuthenticated ? 'Record' : 'Login to Record'}
+              {isArchived ? 'Archived'
+                : !isAuthenticated ? 'Login to Record'
+                : inPlayIncomplete ? (contact === null ? 'Pick contact type' : 'Pick Out or Safe')
+                : pitchEnds ? `Record · ${endLabel[pitchEnds]}` : 'Record'}
             </button>
             <button
               onClick={handleUndo}
               disabled={!canEdit || currentPitcherPitches.length === 0}
-              className="px-3 md:px-5 rounded-lg font-medium bg-gray-200 text-gray-700 disabled:opacity-50 text-xs md:text-sm"
+              className="px-4 md:px-6 rounded-lg font-medium bg-gray-200 text-gray-700 disabled:opacity-50 text-xs md:text-sm"
             >
               Undo
             </button>
@@ -725,7 +748,7 @@ export default function PitchChart() {
                       {EXECUTION_OPTIONS.find(o => o.value === executionOf(pitch))!.short}
                     </span>
                     <span className={`px-1.5 py-0.5 rounded ${
-                      pitch.ballOrStrike !== 'ball' ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700'
+                      isStrike(pitch.ballOrStrike) ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700'
                     }`}>
                       {BALL_STRIKE_OPTIONS.find(o => o.value === pitch.ballOrStrike)?.short ?? pitch.ballOrStrike}
                     </span>

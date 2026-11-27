@@ -183,11 +183,11 @@ function generate(): Record<string, Doc[]> {
         () => { const t = pick(PITCH_TYPES).value as PitchType; return { type: t, family: t[0] }; },
         (h, spot, type, zone, kind, ended) => {
           const inPlay = kind === 'hit' || kind === 'out';
-          const result: PitchResult = ended === 'k' ? 'strikeout' : inPlay ? pick(['grounder', 'grounder', 'flyball', 'bunt'] as const) : 'none';
+          const result: PitchResult = ended === 'k' ? 'strikeout' : inPlay ? pick(['grounder', 'grounder', 'linedrive', 'flyball', 'bunt'] as const) : 'none';
           pitches.push({
             id: `demo-p-${nextId++}`, sessionId, pitcher, inning, pitchType: type, zone,
             ...(() => { const x = r(); const execution = x < 0.7 ? 'right' : x < 0.88 ? 'wrong-zone' : 'wrong-pitch'; return { execution, correctPitch: execution === 'right' }; })(),
-            ballOrStrike: kind === 'ball' ? 'ball' : kind === 'called' ? 'called-strike' : kind === 'swinging' ? 'swinging-strike' : 'foul',
+            ballOrStrike: kind === 'ball' ? 'ball' : kind === 'called' ? 'called-strike' : kind === 'swinging' ? 'swinging-strike' : inPlay ? 'in-play' : 'foul',
             result, isOut: ended === 'k' || kind === 'out',
             batterName: h.name, batterNumber: h.number, lineupSpot: spot, timestamp: tick(),
           });
