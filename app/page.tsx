@@ -282,7 +282,7 @@ export default function PitchChart() {
     };
   }, [currentPitcherPitches]);
 
-  // â”€â”€ Game Picker â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ── Game Picker ───────────────────────────────────────────────────────────
   if (!activeSessionId) {
     return (
       <div className="min-h-screen bg-gray-100 p-3">
@@ -466,7 +466,7 @@ export default function PitchChart() {
                             className="px-3 py-2.5 text-gray-400 hover:text-red-500 transition-colors"
                             aria-label="Delete game"
                           >
-                            âœ•
+                            ✕
                           </button>
                         )}
                       </div>
@@ -481,7 +481,7 @@ export default function PitchChart() {
     );
   }
 
-  // â”€â”€ Charting Screen â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+  // ── Charting Screen ───────────────────────────────────────────────────────
   return (
     <div className="bg-gray-100 p-2">
       <div className="max-w-2xl mx-auto">
@@ -491,8 +491,8 @@ export default function PitchChart() {
           <div>
             <h1 className="text-lg font-bold text-gray-900 leading-tight">Pitch Chart</h1>
             <p className="text-xs text-gray-500">
-              {activeSession?.opponent ? `vs ${activeSession.opponent}` : 'Practice'} Â· {activeSession?.date}
-              {isArchived && <span className="ml-1.5 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">Archived Â· {seasonOf(activeSession)}</span>}
+              {activeSession?.opponent ? `vs ${activeSession.opponent}` : 'Practice'} · {activeSession?.date}
+              {isArchived && <span className="ml-1.5 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">Archived · {seasonOf(activeSession)}</span>}
             </p>
           </div>
           <div className="flex gap-1.5">
@@ -716,7 +716,7 @@ export default function PitchChart() {
             </div>
           </div>
 
-          {/* Out? (not needed for strikeout â€” always an out) */}
+          {/* Out? (not needed for strikeout — always an out) */}
           {(result === 'bunt' || result === 'grounder' || result === 'flyball') && (
             <div className="mb-2">
               <label className="text-xs text-gray-500 mb-1 block">Out?</label>
@@ -766,7 +766,7 @@ export default function PitchChart() {
 
         {/* Recent Pitches */}
         <div className="bg-white rounded-lg shadow p-2.5">
-          <h2 className="text-xs font-medium text-gray-700 mb-1.5">Recent Pitches â€” Inning {inning}</h2>
+          <h2 className="text-xs font-medium text-gray-700 mb-1.5">Recent Pitches — Inning {inning}</h2>
           {currentInningPitches.length === 0 ? (
             <p className="text-gray-400 text-xs">No pitches this inning</p>
           ) : (
@@ -783,7 +783,7 @@ export default function PitchChart() {
                     </button>
                     <span className="text-gray-400 shrink-0">
                       {walkedById.get(pitch.id) && `${walkedById.get(pitch.id)!.countBefore.balls}-${walkedById.get(pitch.id)!.countBefore.strikes}`}
-                      {pitch.zone && ` Â· Z${pitch.zone}`}
+                      {pitch.zone && ` · Z${pitch.zone}`}
                     </span>
                   </div>
                   <div className="flex items-center justify-between">
@@ -794,7 +794,7 @@ export default function PitchChart() {
                     <span className={`px-1.5 py-0.5 rounded ${
                       pitch.correctPitch ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'
                     }`}>
-                      {pitch.correctPitch ? 'âœ“' : 'âœ—'}
+                      {pitch.correctPitch ? '✓' : '✗'}
                     </span>
                     <span className={`px-1.5 py-0.5 rounded ${
                       pitch.ballOrStrike !== 'ball' ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700'

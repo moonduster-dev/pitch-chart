@@ -177,7 +177,7 @@ export default function BattingPanel({ sessionId, inning, lineup, canEdit, isAut
 
       {/* Recent pitches */}
       <div className="bg-white rounded-lg shadow p-2.5 mb-2">
-        <h2 className="text-xs font-medium text-gray-700 mb-1.5">Our At-Bats â€” Inning {inning}</h2>
+        <h2 className="text-xs font-medium text-gray-700 mb-1.5">Our At-Bats — Inning {inning}</h2>
         {inningPitches.length === 0 ? (
           <p className="text-gray-400 text-xs">No pitches this inning</p>
         ) : (
@@ -210,7 +210,7 @@ export default function BattingPanel({ sessionId, inning, lineup, canEdit, isAut
       {/* Game hitter summary */}
       {gameLines.length > 0 && (
         <div className="bg-white rounded-lg shadow p-2.5">
-          <h2 className="text-xs font-medium text-gray-700 mb-1.5">Our Hitters â€” This Game</h2>
+          <h2 className="text-xs font-medium text-gray-700 mb-1.5">Our Hitters — This Game</h2>
           <div className="overflow-x-auto">
             <table className="w-full text-xs">
               <thead><tr className="border-b text-gray-500">
@@ -232,7 +232,7 @@ export default function BattingPanel({ sessionId, inning, lineup, canEdit, isAut
                     <td className="py-1 px-1">{l.k}</td>
                     <td className="py-1 px-1">{l.bb}</td>
                     <td className="py-1 px-1">{l.pitches}</td>
-                    <td className="py-1 px-1">{l.swings > 0 ? `${l.whiffRate}%` : 'â€”'}</td>
+                    <td className="py-1 px-1">{l.swings > 0 ? `${l.whiffRate}%` : '—'}</td>
                     <td className="py-1 px-1">{l.takeRate}%</td>
                   </tr>
                 ))}
